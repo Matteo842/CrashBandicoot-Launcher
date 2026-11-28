@@ -281,13 +281,40 @@ public sealed class MainActivity : Activity
                 _activeHost?.ResumeAudio();
                 AndroidGamepad.SyncGameplay();
             },
-            openDevMenu: ToggleDevMenu);
+            openDevMenu: ToggleDevMenu,
+            returnToLauncher: ReturnToLauncher);
         root.AddView(_pauseMenu, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         RecompOne.Runtime.Host.StartPauseMenu.PlatformOpen = () => _pauseMenu?.RequestOpen();
         RecompOne.Runtime.Host.StartPauseMenu.PlatformIsOpen = () => _pauseMenu?.IsOpen == true;
         root.ThreeFingerHold = ToggleDevMenu;
         SetContentView(root);
+    }
+
+    /// <summary>
+    /// Pause › Return to Launcher. The PS1 core and the recompiled game keep static
+    /// state that is not reset for a second session in the same process, so the app
+    /// restarts itself on the launcher (disc and settings are restored from storage;
+    /// memory card writes are already on disk). The game thread is still held by the
+    /// pause menu, so nothing runs while the process goes away.
+    /// </summary>
+    void ReturnToLauncher()
+    {
+        try
+        {
+            RecompOne.Runtime.Diagnostics.SessionLog.Stop();
+            ConfigManager.SaveView(Array.Empty<RecompOne.Runtime.Host.Window.IPanel>());
+            ConfigManager.SaveGame();
+        }
+        catch (Exception ex)
+        {
+            Android.Util.Log.Warn("CrashLauncher", $"Saving before restart failed: {ex.Message}");
+        }
+
+        var component = new ComponentName(this, Java.Lang.Class.FromType(typeof(MainActivity)));
+        var restart = Intent.MakeRestartActivityTask(component);
+        StartActivity(restart);
+        Java.Lang.JavaSystem.Exit(0);
     }
 
     void ToggleDevMenu()

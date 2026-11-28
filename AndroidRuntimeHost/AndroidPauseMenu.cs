@@ -16,33 +16,39 @@ namespace CrashBandicoot.AndroidRuntime;
 /// </summary>
 sealed class AndroidPauseMenu : FrameLayout
 {
-    static readonly Color Panel = Color.Argb(205, 20, 20, 20);
-    static readonly Color Sand = Color.Rgb(244, 228, 188);
-    static readonly Color Wumpa = Color.Rgb(255, 176, 32);
-    static readonly Color Night = Color.Rgb(6, 16, 24);
+    // Desktop pause card colors (CrashUi): green-to-night gradient, Wumpa border.
+    static readonly Color CardTop = Color.Argb(235, 22, 51, 37);
+    static readonly Color CardBottom = Color.Argb(235, 12, 22, 24);
+    static readonly Color Wumpa = Color.Rgb(255, 138, 0);
+    static readonly Color TitleFill = Color.Rgb(255, 176, 32);
+    static readonly Color MarkRed = Color.Rgb(224, 24, 24);
 
     readonly Activity _activity;
     readonly Action _freeze;
     readonly Action _unfreeze;
     readonly Action _openDevMenu;
+    readonly Action _returnToLauncher;
     readonly LinearLayout _list;
     readonly TextView _hint;
     readonly Typeface _titleFont;
     readonly Typeface _rowFont;
-    readonly List<(Button view, Action pick, bool enabled)> _rows = new();
+    readonly List<(PauseRowView view, Action pick, bool enabled)> _rows = new();
     int _selected;
+    int _exitRow = -1;
     volatile bool _open;
 
     /// <summary>Open or opening; safe to read from the game thread.</summary>
     public bool IsOpen => _open;
 
-    public AndroidPauseMenu(Activity activity, Action freeze, Action unfreeze, Action openDevMenu)
+    public AndroidPauseMenu(Activity activity, Action freeze, Action unfreeze, Action openDevMenu,
+        Action returnToLauncher)
         : base(activity)
     {
         _activity = activity;
         _freeze = freeze;
         _unfreeze = unfreeze;
         _openDevMenu = openDevMenu;
+        _returnToLauncher = returnToLauncher;
         _titleFont = Load("Fonts/Bungee-Regular.ttf", Typeface.DefaultBold!);
         _rowFont = Load("Fonts/Nunito-ExtraBold.ttf", Typeface.DefaultBold!);
 
@@ -52,18 +58,30 @@ sealed class AndroidPauseMenu : FrameLayout
 
         var card = new LinearLayout(activity) { Orientation = Orientation.Vertical };
         card.SetPadding(Dp(18), Dp(10), Dp(18), Dp(8));
-        var bg = new GradientDrawable();
-        bg.SetColor(Panel);
-        bg.SetStroke(Dp(1), Color.Argb(90, 255, 255, 255));
+        var bg = new GradientDrawable(GradientDrawable.Orientation.TopBottom!, new int[] { CardTop.ToArgb(), CardBottom.ToArgb() });
+        bg.SetStroke(Dp(1), Color.Argb(102, Wumpa.R, Wumpa.G, Wumpa.B));
         bg.SetCornerRadius(Dp(6));
         card.Background = bg;
 
-        var title = new TextView(activity) { Text = "PAUSED", TextSize = 18, Gravity = GravityFlags.Center };
+        // Header like the desktop card: red kicker, then the orange title with a crate-brown shadow.
+        var kicker = new TextView(activity) { Text = "CRASH RECOMPILED", TextSize = 11 };
+        kicker.SetTypeface(_titleFont, TypefaceStyle.Normal);
+        kicker.SetTextColor(MarkRed);
+        kicker.SetShadowLayer(1f, 0f, Dp(1), Color.Argb(178, 0, 0, 0));
+        kicker.SetIncludeFontPadding(false);
+        card.AddView(kicker, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = Dp(4),
+        });
+        var title = new TextView(activity) { Text = "PAUSED", TextSize = 24 };
         title.SetTypeface(_titleFont, TypefaceStyle.Normal);
-        title.SetTextColor(Wumpa);
+        title.SetTextColor(TitleFill);
+        title.SetShadowLayer(Dp(2), 0f, Dp(2), Color.Rgb(58, 32, 8));
+        title.SetIncludeFontPadding(false);
         card.AddView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         {
-            BottomMargin = Dp(4),
+            TopMargin = Dp(2),
+            BottomMargin = Dp(6),
         });
 
         // Rows scroll when the phone is short (landscape is ~360 dp tall).
@@ -79,7 +97,7 @@ sealed class AndroidPauseMenu : FrameLayout
             TopMargin = Dp(6),
         });
 
-        var cardParams = new LayoutParams(Dp(320), ViewGroup.LayoutParams.WrapContent, GravityFlags.Center)
+        var cardParams = new LayoutParams(Dp(340), ViewGroup.LayoutParams.WrapContent, GravityFlags.Center)
         {
             TopMargin = Dp(12),
             BottomMargin = Dp(12),
@@ -129,58 +147,49 @@ sealed class AndroidPauseMenu : FrameLayout
         int slot = SaveStates.Slot;
         bool canLoad = SaveStates.GetInfo(slot) is { Compatible: true };
 
-        Row("Resume", Close);
-        Row($"Save State  (slot {slot})", () => { SaveStates.RequestSave(slot); Close(); Toast($"Saving slot {slot}…"); });
-        Row($"Load State  (slot {slot})", () => { SaveStates.RequestLoad(slot); Close(); }, canLoad);
-        Row(mapPause ? "Exit to Title" : "Exit to Map", () =>
+        // Same rows and order as the desktop pause card; Developer Menu holds the settings here.
+        Row(PauseRowView.Icon.Resume, "Resume", Close);
+        Row(PauseRowView.Icon.SaveState, "Save State",
+            () => { SaveStates.RequestSave(slot); Close(); Toast($"Saving slot {slot}…"); }, tag: $"Slot {slot}");
+        Row(PauseRowView.Icon.LoadState, "Load State",
+            () => { SaveStates.RequestLoad(slot); Close(); }, canLoad, tag: $"Slot {slot}");
+        Row(PauseRowView.Icon.Settings, "Developer Menu", () => { Close(); _openDevMenu(); });
+        _exitRow = _rows.Count;
+        Row(PauseRowView.Icon.Map, mapPause ? "Exit to Title" : "Exit to Map", () =>
         {
             Close();
             // Native Crash 1 path: Start (pause) then Select.
             ExitToMapInjector.Begin();
         }, canExit);
-        Row("Developer Menu", () => { Close(); _openDevMenu(); });
+        Row(PauseRowView.Icon.Leave, "Return to Launcher", _returnToLauncher);
 
         _hint.Text = "Cross choose · Circle/Start resume · Select " + (mapPause ? "title" : "map");
         _selected = 0;
         Highlight();
     }
 
-    void Row(string label, Action pick, bool enabled = true)
+    void Row(PauseRowView.Icon icon, string label, Action pick, bool enabled = true, string? tag = null)
     {
-        var button = new Button(_activity)
-        {
-            Text = label,
-            TextSize = 15,
-            Gravity = GravityFlags.Center,
-            StateListAnimator = null,
-            Enabled = enabled,
-        };
-        button.SetTypeface(_rowFont, TypefaceStyle.Normal);
-        button.SetMinHeight(0);
-        button.SetMinWidth(0);
-        button.SetAllCaps(false);
+        var row = new PauseRowView(_activity, icon, label, tag, _titleFont, _rowFont) { Enabled = enabled };
         int index = _rows.Count;
-        button.Click += (_, _) => { _selected = index; pick(); };
-        _rows.Add((button, pick, enabled));
-        _list.AddView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(42))
+        row.Click += (_, _) =>
         {
-            TopMargin = Dp(5),
+            if (!enabled) return;
+            _selected = index;
+            Highlight();
+            pick();
+        };
+        _rows.Add((row, pick, enabled));
+        _list.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(40))
+        {
+            TopMargin = Dp(2),
         });
     }
 
     void Highlight()
     {
         for (int i = 0; i < _rows.Count; i++)
-        {
-            var (view, _, enabled) = _rows[i];
-            bool on = i == _selected;
-            var bg = new GradientDrawable();
-            bg.SetColor(on ? Color.Argb(220, 255, 176, 32) : Color.Argb(179, 42, 42, 42));
-            bg.SetStroke(Dp(1), Color.Argb(80, 255, 255, 255));
-            bg.SetCornerRadius(Dp(3));
-            view.Background = bg;
-            view.SetTextColor(!enabled ? Color.Rgb(110, 110, 110) : on ? Night : Sand);
-        }
+            _rows[i].view.Hot = i == _selected && _rows[i].enabled;
     }
 
     /// <summary>Pad buttons while the menu is open (UI thread). True = handled.</summary>
@@ -201,7 +210,7 @@ sealed class AndroidPauseMenu : FrameLayout
                 Close();
                 return true;
             case Keycode.ButtonSelect:
-                if (_rows.Count > 3 && _rows[3].enabled) _rows[3].pick();
+                if (_exitRow >= 0 && _exitRow < _rows.Count && _rows[_exitRow].enabled) _rows[_exitRow].pick();
                 return true;
         }
         return true; // everything else stays out of the frozen game
