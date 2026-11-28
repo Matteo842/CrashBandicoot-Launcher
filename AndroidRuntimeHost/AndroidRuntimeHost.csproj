@@ -10,6 +10,13 @@
     <ApplicationVersion>25</ApplicationVersion>
     <ApplicationDisplayVersion>2.8</ApplicationDisplayVersion>
     <AndroidLinkMode>None</AndroidLinkMode>
+    <!-- CoreCLR instead of Mono JIT (experimental in .NET 10, warning XA1040).
+         S24, Rolling Stones 16:9: game logic 4.9 -> 1.3 ms per frame, 16:9 side
+         cuts 1.5 -> 0.2 ms; 200 FPS CPU-bound -> 240 cap. Costs: APK +40 MB,
+         JIT warmup ~45 -> ~700 ms, ~100 MB more RAM. Set true to go back to Mono. -->
+    <UseMonoRuntime>false</UseMonoRuntime>
+    <!-- CoreCLR Release defaults to ReadyToRun composite; only the JIT path is tested. -->
+    <PublishReadyToRun>false</PublishReadyToRun>
     <!-- The Mono interpreter does not lower Volatile.ReadBarrier on this path;
          Roslyn and the generated game assembly must run through the Android JIT. -->
     <AndroidUseInterpreter>false</AndroidUseInterpreter>
