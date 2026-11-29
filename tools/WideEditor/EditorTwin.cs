@@ -54,6 +54,14 @@ sealed partial class Editor
         public int Context;
         // Additions copied from the user's own triangles at the twin (work already done there).
         public HashSet<VKey> Mine = [];
+        // Made by "Riempi il buco col pezzo" (EditorFill.cs), not copied from a twin.
+        public bool Fill;
+        public string FillNote = "";
+        public string FillTitle = "Riempimento";
+        // Metà specchiata: the mirror plane's normal (for checks).
+        public Vector3 MirrorN, MirrorC;
+        // Fill pieces cut from one triangle (at the texture cells): one click takes them all.
+        public Dictionary<VKey, int> FillGroup = [];
     }
 
     /// <summary>Every original of the level (sky excluded), built once per level and shared
@@ -208,14 +216,14 @@ sealed partial class Editor
     /// and own, any mesh) that no other triangle's side lies on. Sides split differently on the
     /// two faces (T joints) count as closed where they overlap. Also keeps the faces around the
     /// piece (<c>Surf</c>), to leave out copies that would lie on them.</summary>
-    static void FindHoles(TwinSearch s)
+    static void FindHoles(TwinSearch s, float radius = 0)
     {
         var size = s.SelMax - s.SelMin;
         float maxSize = Math.Max(size.X, Math.Max(size.Y, size.Z));
-        float r = Math.Max(250, 0.5f * maxSize);
+        float r = radius > 0 ? radius : Math.Max(250, 0.5f * maxSize);
         var corners = s.Sel.SelectMany(t => t.P).ToList();
         // As far as a twin piece can land (the reach slider goes up to 3x).
-        var pad = new Vector3(Math.Max(3 * Math.Max(maxSize, 200), 1000) + 768);
+        var pad = new Vector3(Math.Max(Math.Max(3 * Math.Max(maxSize, 200), 1000), r) + 768);
         var idx = new List<int>();
         GridBox(s.Grid, s.SelMin - pad, s.SelMax + pad, idx);
         foreach (int j in idx)
@@ -431,7 +439,7 @@ sealed partial class Editor
 
     /// <summary>Looks for copies of the selected piece in the whole level. The search runs on
     /// its own thread (the editor keeps answering); the result shows up when it is done.</summary>
-    void FindTwin()
+    void FindTwin(bool fill = false, bool mirror = false)
     {
         if (_twinJob != null) { Say("Sto ancora cercando il gemello, un attimo..."); return; }
         _twin = null;
@@ -464,6 +472,26 @@ sealed partial class Editor
         var pool = _twinPool?.Level == L ? _twinPool : null;
         float reach = _twinReach;
         bool texOnly = _twinTexOnly, behind = _newBehind, holes = _twinHoles;
+        if (mirror)
+        {
+            var rgb = new Dictionary<VKey, Vector3>();
+            foreach (var key in _sel)
+                if (GeoOf(key) is { } g)
+                    for (int k = 0; k < 3; k++) rgb[KeyOf(g.P[k])] = g.Rgb[k];
+            _twinJob = Task.Run(() => MirrorCompute(s, pool, reach, behind, rgb));
+            Say("Cerco il taglio del modello e lo specchio...");
+            return;
+        }
+        if (fill)
+        {
+            var selRgb = new List<(Vector3, Vector3)>();
+            foreach (var key in _sel)
+                if (GeoOf(key) is { } g)
+                    for (int k = 0; k < 3; k++) selRgb.Add((g.P[k], g.Rgb[k]));
+            _twinJob = Task.Run(() => FillCompute(s, pool, reach, behind, selRgb));
+            Say("Cerco il buco attorno al pezzo e lo riempio con la sua texture...");
+            return;
+        }
         _twinJob = Task.Run(() => TwinCompute(s, pool, reach, texOnly, behind, holes));
         Say(pool == null ? "Cerco il gemello in tutto il livello (la prima volta ci mette di più)..." : "Cerco il gemello in tutto il livello...");
     }
@@ -611,6 +639,7 @@ sealed partial class Editor
     /// the level and <paramref name="s"/>: safe on the search threads.</summary>
     static void TwinAdditions(TwinSearch s, TwinHyp h, float reachSetting, bool texOnly, bool behind, bool holes)
     {
+        if (h.Fill) return;
         holes = holes && !s.HolesOff && s.Holes.Count > 0;
         if (h.AddKey is { } done && done.Reach == reachSetting && done.TexOnly == texOnly && done.Holes == holes) return;
         h.AddKey = (reachSetting, texOnly, holes);
@@ -770,6 +799,12 @@ sealed partial class Editor
     void TwinSay()
     {
         if (CurrentTwin() is not { } h) return;
+        if (h.Fill)
+        {
+            Say($"{h.FillTitle}: {h.Add.Count} pezzi possibili, {h.FillNote}. "
+                + "Clic sui pezzi verdi per sceglierli, Invio = aggiungi, Esc = chiudi.");
+            return;
+        }
         Say($"Gemello {_twin!.Index + 1} di {_twin.Hyps.Count}: {h.Votes} triangoli su {_twin.Sel.Count} uguali"
             + $"{(h.ToTwin.Mirror ? " (specchiato)" : "")}, {h.Add.Count} pezzi possibili"
             + (h.Mine.Count > 0 ? $", {h.Mine.Count} già fatti da te là (gialli)" : "") + HolesNote() + ". Clic sui pezzi verdi o gialli per sceglierli.");
@@ -853,6 +888,12 @@ sealed partial class Editor
     {
         var cell = new List<int> { i };
         var mat = TwinMat(list[i].T);
+        if (!piece && _twin?.Hyps[_twin.Index] is { Fill: true } fh && fh.FillGroup.TryGetValue(list[i].Key, out int fg))
+        {
+            for (int j = 0; j < list.Count; j++)
+                if (j != i && fh.FillGroup.TryGetValue(list[j].Key, out int g) && g == fg) cell.Add(j);
+            return cell;
+        }
         if (!piece)
         {
             var a = list[i].T;
@@ -957,10 +998,11 @@ sealed partial class Editor
         }
         int count = _twin.Chosen.Count;
         int other = _twin.Chosen.Values.Count(t => t.Mesh != _twin.Target);
+        bool filled = _twin.Hyps[_twin.Index].Fill;
         _twin = null;
         Changed();
-        Say($"Aggiunti {count} triangoli dal gemello (selezionati, gruppo {group})."
-            + (other > 0 ? $" {other} hanno una texture che la mesh del pezzo non usa: restano legati alla mesh del gemello." : "")
+        Say($"Aggiunti {count} triangoli {(filled ? "di riempimento" : "dal gemello")} (selezionati, gruppo {group})."
+            + (!filled && other > 0 ? $" {other} hanno una texture che la mesh del pezzo non usa: restano legati alla mesh del gemello." : "")
             + " Luce: \"Illuminazione dagli originali vicini\" se il colore non si intona.");
     }
 
@@ -989,8 +1031,40 @@ sealed partial class Editor
         ImGui.Checkbox("Solo le texture del pezzo##twin", ref _twinTexOnly);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Prende dal gemello solo triangoli con texture che il pezzo selezionato già usa.");
+        if (ImGui.Button("Riempi il buco col pezzo (senza gemello)", new Vector2(-1, 0))) FindTwin(true);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Per i buchi senza un gemello. Seleziona il pezzo vicino al buco con la texture giusta\n"
+                + "(es. la sabbia accanto) e premi qui: trova i bordi aperti attorno (arancio), anche quelli\n"
+                + "degli altri pezzi dall'altra parte del buco, e propone in verde i triangoli che chiudono\n"
+                + "il buco, con la texture del triangolo del pezzo più vicino al buco, alla stessa grandezza,\n"
+                + "ripetuta specchiata cella per cella (mai stirata). I vertici sui bordi sono quelli veri.\n"
+                + "Poi scegli i pezzi col mouse come col gemello. \"quanto cercare attorno\" = fin dove cerca\n"
+                + "(1x = almeno 1000 unità attorno al pezzo).");
+        if (ImGui.Button("Specchia la metà che manca", new Vector2(-1, 0))) FindTwin(mirror: true);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Per i modelli tagliati a metà (rocce, colonne). Seleziona il modello (anche un solo\n"
+                + "triangolo: si allarga da solo sulle stesse texture) e premi qui: trova il taglio (i bordi\n"
+                + "aperti, arancio), specchia il modello su quel piano e propone in verde l'altra metà.\n"
+                + "I vertici sul taglio restano quelli veri, quindi le due metà combaciano.\n"
+                + "Se prende troppo o troppo poco, seleziona tu il pezzo intero (L o rettangolo).");
         var h = CurrentTwin();
         if (h == null) return;
+        if (h.Fill)
+        {
+            ImGui.TextWrapped($"{h.FillTitle}: {h.Add.Count} pezzi possibili, {h.FillNote}.");
+            if (_twin!.Hyps.Count > 1)
+            {
+                if (ImGui.Button("<##fill")) TwinStep(-1);
+                ImGui.SameLine();
+                if (ImGui.Button(">##fill")) TwinStep(1);
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"altro taglio ({_twin.Index + 1} di {_twin.Hyps.Count})");
+            }
+            ImGui.TextWrapped("Clic su un pezzo verde = sceglilo / toglilo. Doppio clic o Alt = tutto il riempimento collegato. "
+                + "Rettangolo = scegli quelli dentro, Alt+rettangolo = togli. Luce dopo: \"Illuminazione dagli originali vicini\".");
+        }
+        else
+        {
         ImGui.TextWrapped($"Gemello {_twin!.Index + 1} di {_twin.Hyps.Count}: {h.Votes}/{_twin.Sel.Count} uguali"
             + $"{(h.ToTwin.Mirror ? ", specchiato" : "")}. Pezzi possibili: {h.Add.Count}"
             + (h.Mine.Count > 0 ? $", di cui {h.Mine.Count} già fatti da te (gialli)." : "."));
@@ -1003,6 +1077,7 @@ sealed partial class Editor
         if (ImGui.Button("Torna al pezzo")) FrameSelection();
         ImGui.TextWrapped("Clic su un pezzo verde = sceglilo / toglilo (il quadrato intero). Doppio clic o Alt = tutto il pezzo "
             + "con quella texture. Rettangolo = scegli quelli dentro, Alt+rettangolo = togli. Si possono cliccare solo i pezzi verdi.");
+        }
         if (ImGui.SmallButton("scegli tutti##twin")) TwinChooseAll(true);
         ImGui.SameLine();
         if (ImGui.SmallButton("nessuno##twin")) TwinChooseAll(false);
@@ -1021,7 +1096,7 @@ sealed partial class Editor
         if (CurrentTwin() is not { } h) return;
         var s = new Vector2[3];
         int drawn = 0;
-        if (_twinHoles && !_twin!.HolesOff)
+        if ((_twinHoles || h.Fill) && !_twin!.HolesOff)
             foreach (var (a, b) in _twin.Holes)
                 if (_cam.Depth(a) > 1 && _cam.Depth(b) > 1 && _cam.Project(a, _view, out var sa) && _cam.Project(b, _view, out var sb))
                     dl.AddLine(sa, sb, Col(1, 0.45f, 0.05f, 0.95f), 3f * _ui);
