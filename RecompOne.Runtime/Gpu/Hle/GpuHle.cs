@@ -60,7 +60,13 @@ public static class GpuHle
             WideWorldFrontSign = positive > negative ? 1 : -1;
     }
 
-    public static float WideAspect { get; set; }
+    /// <summary>PAL: always 0 (4:3). The widescreen repairs are keyed to NTSC-U data.</summary>
+    public static float WideAspect
+    {
+        get => Host.GameRegion.IsPal ? 0f : _wideAspect;
+        set => _wideAspect = value;
+    }
+    static float _wideAspect;
     public static float OutputAspect { get; set; } = 4f / 3f;
     public static bool NativeResolution { get; set; }
     public static float TargetAspect { get; set; } = 4f / 3f;

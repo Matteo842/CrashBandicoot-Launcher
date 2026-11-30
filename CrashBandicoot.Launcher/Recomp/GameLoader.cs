@@ -108,6 +108,10 @@ public static class GameLoader
     {
         try
         {
+            // Before any guest code: VSync/GP addresses and the PAL feature gates.
+            RecompOne.Runtime.Host.GameRegion.Set(DiscValidator.ReadGameId(cuePath));
+            if (RecompOne.Runtime.Host.GameRegion.IsPal)
+                RecompOne.Runtime.Runtime.ShowNotice(DiscRegion.PalNotice);
             _ctx = new AssemblyLoadContext("CrashGame", isCollectible: false);
             _asm = _ctx.LoadFromAssemblyPath(Path.GetFullPath(dllPath));
 

@@ -670,10 +670,12 @@ public sealed class MainActivity : Activity
 
                 var bootstrap = Path.Combine(dataRoot, "bootstrap");
                 Directory.CreateDirectory(bootstrap);
-                var configPath = Path.Combine(bootstrap, "CrashBandicoot.json");
-                var patchPath = Path.Combine(bootstrap, "main.cs.patch");
-                CopyAsset("Recomp/CrashBandicoot.json", configPath);
-                CopyAsset("Recomp/Patches/main.cs.patch", patchPath);
+                // Region config/post-pass: NTSC-U or PAL (SCES-00344), from SYSTEM.CNF.
+                var region = DiscRegion.FromGameId(DiscValidator.ReadGameId(cuePath));
+                var configPath = Path.Combine(bootstrap, region.ConfigFile);
+                var patchPath = Path.Combine(bootstrap, region.PatchFile);
+                CopyAsset("Recomp/" + region.ConfigFile, configPath);
+                CopyAsset("Recomp/Patches/" + region.PatchFile, patchPath);
 
                 var references = Path.Combine(dataRoot, "compiler-refs");
                 CopyAssetDirectory("CompilerRefs", references);
@@ -683,7 +685,7 @@ public sealed class MainActivity : Activity
                 ConfigManager.SaveGame();
                 ApplyRuntimeGraphicsSettings();
 
-                SetStatus("Checking that this is Crash Bandicoot NTSC-U…");
+                SetStatus("Checking the Crash Bandicoot disc…");
                 var validation = DiscValidator.Validate(cuePath);
                 if (!validation.Ok)
                     throw new InvalidOperationException($"{validation.Title}: {validation.Problem} {validation.Fix}");
@@ -699,7 +701,7 @@ public sealed class MainActivity : Activity
                     gameDll = GameStore.DllPath(validation.Fingerprint);
                     Directory.CreateDirectory(sourceDir);
                     var messages = new Progress<string>(SetStatus);
-                    RecompRunner.Run(configPath, cuePath, sourceDir, messages, patchPath);
+                    RecompRunner.Run(configPath, cuePath, sourceDir, messages, patchPath, region.GeomDelta);
                     RunOnLargeStack("Game Compiler", () =>
                         GameCompiler.CompileToDll(
                             sourceDir,

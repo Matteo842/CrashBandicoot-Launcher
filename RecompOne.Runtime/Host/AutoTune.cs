@@ -61,6 +61,7 @@ public static class AutoTune
     /// <summary>Called by <see cref="Diagnostics.FrameTimer"/> once per presented frame.</summary>
     internal static void OnFrame(double frameMs, double gameMs, double waitMs)
     {
+        if (GameRegion.IsPal) return; // reads NTSC-U level/gameplay addresses
         if (!_started) Start();
         if (!_active) return;
 

@@ -91,6 +91,7 @@ public static class BoxCounter
     public static bool TryRead(out Reading reading)
     {
         reading = default;
+        if (GameRegion.IsPal) return false; // NTSC-U addresses
         return ConfigManager.View.BoxCounter && TryReadRun(out reading);
     }
 
@@ -101,6 +102,7 @@ public static class BoxCounter
     internal static bool TryReadRun(out Reading reading)
     {
         reading = default;
+        if (GameRegion.IsPal) return false;
         var mem = Runtime.Mem;
         if (mem == null) return false;
 

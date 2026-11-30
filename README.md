@@ -56,6 +56,8 @@ Every extra is optional: each one has its own switch in Settings, so you can pla
 
 You need your own dump of **Crash Bandicoot (USA)**, serial **SCUS-94900**, as a `.chd` or as a `.cue` with its `.bin`. The game is not included here; read [the fine print](#the-fine-print).
 
+The European disc (**SCES-00344**) works too, as the original game only: delta time (higher FPS), widescreen and the extras that read game memory (box counter, gem hints, cheats, lives on the memory card, the Start pause menu) need the USA disc for now.
+
 ### Windows
 
 1. Download `CrashBandicoot-<version>-Windows-x64.zip` from [**Releases**](https://github.com/Matteo842/CrashBandicoot-Launcher/releases/latest) and extract it. On a Windows on ARM PC (for example a Snapdragon X laptop), download `CrashBandicoot-<version>-Windows-arm64.zip` instead. To update, extract the new `CrashBandicoot.exe` over the old one: your saves and settings stay in its folder.

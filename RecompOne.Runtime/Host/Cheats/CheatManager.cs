@@ -175,6 +175,7 @@ public static class CheatManager
 
     public static void Apply()
     {
+        if (RecompOne.Runtime.Host.GameRegion.IsPal) return; // NTSC-U addresses
         var mem = Runtime.Mem;
         if (mem == null) return;
 

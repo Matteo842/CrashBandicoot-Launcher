@@ -1,0 +1,76 @@
+{
+  "game": {
+    "id": "SCES-00344",
+    "name": "CrashBandicoot",
+    "output": "./CrashBandicoot.Recompiled"
+  },
+  "cue": "Crash Bandicoot.cue",
+  "linearSweep": true,
+  "debug": false,
+  "functions": [
+    {
+      "address": "80040E2C",
+      "name": "VSync"
+    },
+    {
+      "address": "80042A40",
+      "name": "DrawSync"
+    },
+    {
+      "address": "80042FA4",
+      "name": "DrawOTag"
+    },
+    {
+      "address": "80043018",
+      "name": "PutDrawEnv"
+    },
+    {
+      "address": "800431F0",
+      "name": "PutDispEnv"
+    },
+    {
+      "address": "8003DC1C",
+      "name": "CdControl"
+    },
+    {
+      "address": "8003DD54",
+      "name": "CdControlF"
+    },
+    {
+      "address": "8003FC78",
+      "name": "CdRead"
+    },
+    {
+      "address": "8003FD70",
+      "name": "CdReadSync"
+    },
+    {
+      "address": "8003E74C",
+      "name": "CdSync"
+    },
+    {
+      "address": "8003E9CC",
+      "name": "CdReady"
+    },
+    {
+      "address": "8003F38C",
+      "name": "CdInit"
+    },
+    {
+      "address": "8003F578",
+      "name": "CdDataSync"
+    },
+    {
+      "address": "8003EC98",
+      "name": "CdControl"
+    }
+  ],
+  "patches": [
+    {
+      "address": "8003428C",
+      "target": "RecompOne.Runtime.Sdk.LibMem.RMemcpy",
+      "mode": "replace"
+    }
+  ],
+  "overlays": []
+}

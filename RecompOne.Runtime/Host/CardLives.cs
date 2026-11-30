@@ -47,7 +47,7 @@ internal static class CardLives
     /// <summary>BIOS write(): <paramref name="data"/> goes to file offset <paramref name="pos"/>.</summary>
     public static void OnWrite(IMemory m, string name, int pos, Span<byte> data)
     {
-        if (!ConfigManager.View.SaveLives) return;
+        if (GameRegion.IsPal || !ConfigManager.View.SaveLives) return;
         int at = BlockPos - pos;
         if (at < 0 || at + BlockSize > data.Length || !IsCrashSave(name)) return;
         var block = data.Slice(at, BlockSize);
@@ -62,7 +62,7 @@ internal static class CardLives
     /// <summary>BIOS read(): <paramref name="n"/> bytes from file offset <paramref name="pos"/> now at <paramref name="dst"/>.</summary>
     public static void OnRead(IMemory m, string name, int pos, uint dst, int n)
     {
-        if (!ConfigManager.View.SaveLives) return;
+        if (GameRegion.IsPal || !ConfigManager.View.SaveLives) return;
         int at = BlockPos - pos;
         if (at < 0 || at + BlockSize > n || !IsCrashSave(name)) return;
         if (!IsLoadingGlobals(m)) return;

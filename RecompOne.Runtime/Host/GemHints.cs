@@ -136,6 +136,7 @@ public static class GemHints
     /// <summary>The card to show now, or false: setting off, nothing to tell, demo.</summary>
     public static bool TryGet([NotNullWhen(true)] out Card? card)
     {
+        if (GameRegion.IsPal) { card = null; return false; } // NTSC-U addresses
         if (!ConfigManager.View.GemHints)
         {
             _card = null;

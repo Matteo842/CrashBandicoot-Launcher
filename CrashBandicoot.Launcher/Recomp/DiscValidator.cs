@@ -14,7 +14,11 @@ public sealed record DiscValidation(
     string Title = "",
     string Problem = "",
     string Fix = "",
-    string Focus = ""); // "cue" | "bin" | "chd" | "pair" | "game" | "other"
+    string Focus = "", // "cue" | "bin" | "chd" | "pair" | "game" | "other"
+    string GameId = DiscValidator.ExpectedGameId)
+{
+    public DiscRegion Region => DiscRegion.FromGameId(GameId);
+}
 
 public static class DiscValidator
 {
@@ -35,6 +39,21 @@ public static class DiscValidator
     static readonly Regex IndexLine = new(
         @"^INDEX\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>Game id named by the disc's SYSTEM.CNF (NTSC-U if unreadable).</summary>
+    public static string ReadGameId(string cuePath)
+    {
+        try
+        {
+            using var fs = CueFs.Open(Path.GetFullPath(cuePath));
+            var cnf = Encoding.ASCII.GetString(fs.ReadFile("SYSTEM.CNF"));
+            return (DiscRegion.FromSystemCnf(cnf) ?? DiscRegion.NtscU).GameId;
+        }
+        catch
+        {
+            return ExpectedGameId;
+        }
+    }
 
     public static DiscValidation Validate(string cuePath)
     {
@@ -93,6 +112,7 @@ public static class DiscValidator
         }
 
         string contentKey;
+        DiscRegion? region;
         try
         {
             using var fs = CueFs.Open(cuePath);
@@ -132,37 +152,37 @@ public static class DiscValidator
                 cnf = Encoding.ASCII.GetString(fs.ReadFile(found));
             }
 
-            if (!cnf.Contains(ExpectedBoot, StringComparison.OrdinalIgnoreCase) &&
-                !cnf.Contains("SCUS_949", StringComparison.OrdinalIgnoreCase))
+            region = DiscRegion.FromSystemCnf(cnf);
+            if (region == null)
             {
                 return Fail(cuePath, binPath, "game",
                     "Wrong game / region",
-                    $"This dump is not Crash Bandicoot NTSC-U ({ExpectedGameId}). BOOT must be {ExpectedBoot}.",
-                    "Use an NTSC-U Crash Bandicoot dump (SCUS-94900). Other regions or games will not work.");
+                    $"This dump is not a supported Crash Bandicoot disc. BOOT must be {ExpectedBoot} (USA) or {DiscRegion.Pal.Boot} (Europe).",
+                    "Use a Crash Bandicoot USA (SCUS-94900) or Europe (SCES-00344) dump. Other regions or games will not work.");
             }
+            var bootName = region.Boot;
 
-            if (!fs.Locate(ExpectedBoot, out _, out var bootSize) &&
-                !fs.Locate("SCUS_949.00", out _, out bootSize))
+            if (!fs.Locate(bootName, out _, out var bootSize))
             {
                 return Fail(cuePath, binPath, "bin",
                     "Boot file missing on disc",
-                    $"The image claims Crash, but {ExpectedBoot} was not found in the filesystem.",
+                    $"The image claims Crash, but {bootName} was not found in the filesystem.",
                     "The disc image may be corrupt or incomplete. Re-dump the disc.");
             }
 
             byte[] boot;
             try
             {
-                boot = fs.ReadFile(ExpectedBoot);
+                boot = fs.ReadFile(bootName);
             }
             catch
             {
-                var alt = fs.FindFile(ExpectedBoot) ?? fs.FindFile("SCUS_949.00");
+                var alt = fs.FindFile(bootName);
                 if (alt == null)
                 {
                     return Fail(cuePath, binPath, "bin",
                         "Boot file unreadable",
-                        $"Could not read {ExpectedBoot} from the disc image.",
+                        $"Could not read {bootName} from the disc image.",
                         "The disc image may be corrupt. Re-dump the disc.");
                 }
                 boot = fs.ReadFile(alt);
@@ -190,6 +210,15 @@ public static class DiscValidator
         }
 
         var fingerprint = FingerprintDisc(cuePath, binPath, contentKey);
+        if (region!.IsPal)
+            return new DiscValidation(
+                true, cuePath, binPath, fingerprint,
+                $"Disc OK — Crash Bandicoot Europe ({region.GameId}).",
+                "Disc ready (European version)",
+                DiscRegion.PalNotice,
+                "You can press Start Game.",
+                isChd ? "chd" : "pair",
+                region.GameId);
         return new DiscValidation(
             true, cuePath, binPath, fingerprint,
             "Disc OK — Crash Bandicoot (SCUS-94900).",

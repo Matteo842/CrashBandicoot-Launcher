@@ -54,6 +54,7 @@ public static class StartPauseMenu
     /// <param name="padStart">Pad 1 Start binding is down (keyboard Start = Enter also picks menu rows).</param>
     public static void Filter(bool padStart)
     {
+        if (GameRegion.IsPal) return; // Start goes to the game: pause checks read NTSC-U addresses
         var pause = PanelManager.Get<PauseMenuPopup>();
         var platformOpen = pause == null ? PlatformOpen : null;
         if (pause == null && (platformOpen == null || PlatformIsOpen == null)) return;

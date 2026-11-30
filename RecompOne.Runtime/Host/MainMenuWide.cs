@@ -52,6 +52,7 @@ static class MainMenuWide
     /// <summary>Main menu backdrop with our band tiles in VRAM: the frame can be shown in 16:9.</summary>
     public static bool Showing(IMemory m)
     {
+        if (GameRegion.IsPal) return false;
         if (!_bandsReady || !ReferenceEquals(m, _ownerMem)) return false;
         try
         {

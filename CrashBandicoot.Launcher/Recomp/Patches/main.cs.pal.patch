@@ -1,0 +1,468 @@
+--- main.cs
++++ main.cs
+@@ -6468,6 +6468,17 @@
+         c.RA = 0x800161FCu;
+         CrashBandicoot.func_80011CC0(c, m);
+         m.WriteU32((c.S2 + 0x18u), c.V0);
++        // realloc may move the NSD; retarget hash/header pointers before bucket relocation.
++        c.V1 = m.ReadU32((c.S2 + 0x8u));
++        if (c.V0 != 0u && c.V0 != c.V1)
++        {
++            m.WriteU32((c.S2 + 0x8u), c.V0);
++            m.WriteU32((c.S2 + 0x10u), c.V0 + 0x408u);
++            m.WriteU32((c.S2 + 0xCu), c.V0 + 0x520u);
++            c.A1 = m.ReadU32((c.V0 + 0x404u));
++            c.A1 = c.A1 << 3;
++            m.WriteU32((c.S2 + 0x14u), c.V0 + 0x520u + c.A1);
++        }
+         c.A0 = c.S0 << 2;
+         L80016204: ;
+         c.V0 = m.ReadU32((c.S2 + 0x8u));
+@@ -45245,8 +45256,13 @@
+         return;
+     }
+     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+-    public static void func_800337D0(CpuContext c, IMemory m)
++    public static void func_800337D0(CpuContext c, IMemory m) => func_800337D0_impl(c, m, 0);
++    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
++    public static void func_80033BA8(CpuContext c, IMemory m) => func_800337D0_impl(c, m, 1);
++    // 800334A0/80033878 are one decompressor incorrectly split; 80033728 branches into 80033C94.
++    static void func_800337D0_impl(CpuContext c, IMemory m, int entry)
+     {
++        if (entry != 0) goto L80033BA8;
+         c.At = 0x1F800000u;
+         m.WriteU32(c.At, c.S0);
+         m.WriteU32((c.At + 0x4u), c.S1);
+@@ -45490,8 +45506,7 @@
+         L80033A54: ;
+         c.A3 = (int)c.At < 2 ? 1u : 0u;
+         if (c.A3 == 0u) {
+-            Dispatcher.Call(c, m, 0x80033FC4u);
+-            return;
++            goto L80033FC4;
+         }
+         c.At = m.ReadU16(c.T6);
+         c.T6 = c.T6 + 0x2u;
+@@ -45598,10 +45613,7 @@
+         c.RA = m.ReadU32((c.At + 0x3Cu));
+         c.FP = m.ReadU32((c.At + 0x38u));
+         return;
+-    }
+-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+-    public static void func_80033BA8(CpuContext c, IMemory m)
+-    {
++        L80033BA8: ;
+         c.At = 0x1F800000u;
+         m.WriteU32(c.At, c.S0);
+         m.WriteU32((c.At + 0x4u), c.S1);
+@@ -46017,15 +46029,21 @@
+         c.S4 = c.S4 + 0x4058u;
+         c.S2 = c.At << 2;
+         c.S4 = c.S4 - c.S2;
+-        Dispatcher.Call(c, m, c.S4);
+-        return;
++        switch (c.S4)
++        {
++            case 0x80034048u: goto L80034048;
++            case 0x80034058u: goto L80034058;
++            default: Dispatcher.Call(c, m, c.S4); return;
++        }
+         L80034040: ;
+         c.S5 = c.At - 0x4u;
+         c.At = 0u | 0x0004u;
++        L80034048: ;
+         c.S3 = m.ReadU32((c.T6 + 0x4u));
+         c.S2 = m.ReadU32(c.T6);
+         m.WriteU32((c.S1 + 0x4u), c.S3);
+         m.WriteU32(c.S1, c.S2);
++        L80034058: ;
+         c.T6 = c.T6 + c.At;
+         c.T6 = c.T6 + c.At;
+         c.S1 = c.S1 + c.At;
+@@ -46057,14 +46075,19 @@
+         c.A3 = c.At + c.At;
+         c.A3 = c.S1 + c.A3;
+         c.S2 = m.ReadU16(c.A3);
+-        Dispatcher.Call(c, m, c.S4);
+-        return;
++        switch (c.S4)
++        {
++            case 0x800340C8u: goto L800340C8;
++            case 0x800340F0u: goto L800340F0;
++            default: Dispatcher.Call(c, m, c.S4); return;
++        }
+         L800340B4: ;
+         c.S5 = c.At - 0x4u;
+         c.At = 0u | 0x0004u;
+         c.A3 = c.At + c.At;
+         c.A3 = c.S1 + c.A3;
+         c.S2 = m.ReadU16(c.A3);
++        L800340C8: ;
+         c.T9 = m.ReadU32((c.T6 + 0x4u));
+         c.S3 = c.S2 << 16;
+         c.A3 = c.T9 >> 16;
+@@ -46075,6 +46098,7 @@
+         c.A3 = c.S2 >> 16;
+         c.S3 = c.S3 | c.A3;
+         m.WriteU32((c.S1 + 0x2u), c.S3);
++        L800340F0: ;
+         m.WriteU16(c.S1, (ushort)c.S2);
+         c.T6 = c.T6 + c.At;
+         c.T6 = c.T6 + c.At;
+@@ -46107,14 +46131,19 @@
+         c.A3 = c.At + c.At;
+         c.A3 = c.T6 + c.A3;
+         c.S2 = m.ReadU16((c.A3 - 0x2u));
+-        Dispatcher.Call(c, m, c.S4);
+-        return;
++        switch (c.S4)
++        {
++            case 0x80034164u: goto L80034164;
++            case 0x8003418Cu: goto L8003418C;
++            default: Dispatcher.Call(c, m, c.S4); return;
++        }
+         L80034150: ;
+         c.S5 = c.At - 0x4u;
+         c.At = 0u | 0x0004u;
+         c.A3 = c.At + c.At;
+         c.A3 = c.T6 + c.A3;
+         c.S2 = m.ReadU16((c.A3 - 0x2u));
++        L80034164: ;
+         c.T9 = m.ReadU32((c.T6 + 0x2u));
+         c.S3 = c.S2 << 16;
+         c.A3 = c.T9 >> 16;
+@@ -46125,6 +46154,7 @@
+         c.A3 = c.S2 >> 16;
+         c.S3 = c.S3 | c.A3;
+         m.WriteU32(c.S1, c.S3);
++        L8003418C: ;
+         c.T6 = c.T6 + c.At;
+         c.T6 = c.T6 + c.At;
+         c.S1 = c.S1 + c.At;
+@@ -46143,7 +46173,10 @@
+         c.S3 = c.At << 1;
+         c.T6 = c.T6 + c.S3;
+         c.S1 = c.S1 + c.S3;
++        // Tail stubs jr to prologue-hijacked RA (loop continue), not the real caller.
+         Dispatcher.Call(c, m, c.S4);
++        if (c.RA == 0x80033A78u) goto L80033A78;
++        if (c.RA == 0x80033F58u) goto L80033F58;
+         return;
+     }
+     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+@@ -50471,28 +50504,17 @@
+         c.V0 = c.V0 << 3;
+         c.At = c.At + c.V0;
+         c.A1 = c.A1 + c.A0;
+-        Dispatcher.Call(c, m, c.At);
+-        return;
+-        if ((int)0u >= 0) {
+-            goto L80038360;
+-        }
+-        if ((int)0u >= 0) {
+-            goto L800383A8;
+-        }
+-        if ((int)0u >= 0) {
+-            goto L80038438;
+-        }
+-        if ((int)0u >= 0) {
+-            goto L800383F0;
+-        }
+-        if ((int)0u >= 0) {
+-            goto L80038524;
+-        }
+-        if ((int)0u >= 0) {
+-            goto L80038610;
+-        }
+-        if ((int)0u >= 0) {
+-            goto L800386FC;
++        switch (c.At)
++        {
++            case 0x80038194u: goto L80038360;
++            case 0x8003819Cu: goto L800383A8;
++            case 0x800381A4u: goto L80038438;
++            case 0x800381ACu: goto L800383F0;
++            case 0x800381B4u: goto L80038524;
++            case 0x800381BCu: goto L80038610;
++            case 0x800381C4u: goto L800386FC;
++            case 0x800381CCu: goto L800381CC;
++            default: Dispatcher.Call(c, m, c.At); return;
+         }
+         L800381CC: ;
+         c.V0 = 0x80040000u;
+@@ -50501,222 +50523,74 @@
+         c.V0 = c.V0 + c.At;
+         c.At = c.RA >> 24;
+         c.FP = c.FP - 0x1u;
+-        Dispatcher.Call(c, m, c.V0);
+-        return;
+-        if ((int)0u >= 0) {
+-            goto L800380F8;
+-        }
+-        if ((int)0u >= 0) {
+-            c.RA = c.S7 + 0u;
+-            goto L80038224;
+-        }
+-        c.RA = c.S7 + 0u;
+-        if ((int)0u >= 0) {
+-            c.RA = c.T8 + 0u;
+-            goto L80038224;
+-        }
+-        c.RA = c.T8 + 0u;
+-        if ((int)0u >= 0) {
+-            c.RA = c.T9 + 0u;
+-            goto L80038224;
+-        }
+-        c.RA = c.T9 + 0u;
+-        if ((int)0u >= 0) {
+-            c.RA = c.GP + 0u;
+-            goto L80038224;
+-        }
+-        c.RA = c.GP + 0u;
+-        if ((int)0u >= 0) {
+-            c.RA = c.SP + 0u;
+-            goto L80038224;
+-        }
+-        c.RA = c.SP + 0u;
+-        if ((int)0u >= 0) {
+-            c.RA = c.S6 + 0u;
+-            goto L80038224;
++        switch (c.V0)
++        {
++            case 0x800381E8u: goto L800380F8;
++            case 0x800381F0u: c.RA = c.S7 + 0u; goto L80038224;
++            case 0x800381F8u: c.RA = c.T8 + 0u; goto L80038224;
++            case 0x80038200u: c.RA = c.T9 + 0u; goto L80038224;
++            case 0x80038208u: c.RA = c.GP + 0u; goto L80038224;
++            case 0x80038210u: c.RA = c.SP + 0u; goto L80038224;
++            case 0x80038218u: c.RA = c.S6 + 0u; goto L80038224;
++            case 0x80038220u: goto L80038220;
++            default: Dispatcher.Call(c, m, c.V0); return;
+         }
+-        c.RA = c.S6 + 0u;
++        L80038220: ;
+         c.RA = c.T0 + 0u;
+         L80038224: ;
+         c.V0 = 0x80040000u;
+         c.V0 = c.V0 - 0x7DC8u;
+         c.At = c.At + c.V0;
+         c.A1 = c.RA & 0xFFFFu;
+-        Dispatcher.Call(c, m, c.At);
+-        return;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038380;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L8003839C;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800383C8;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800383E4;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038410;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L8003842C;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800384A4;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800384C4;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800384E8;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038510;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038590;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800385B0;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800385D4;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800385FC;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L8003867C;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L8003869C;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800386C0;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800386E8;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038790;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800387B0;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800387D4;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800387FC;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038824;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L8003884C;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L80038878;
+-        }
+-        c.A1 = c.A1 + c.A0;
+-        if ((int)0u >= 0) {
+-            c.A1 = c.A1 + c.A0;
+-            goto L800388A8;
++        switch (c.At)
++        {
++            case 0x80038238u: c.A1 = c.A1 + c.A0; goto L80038380;
++            case 0x80038240u: c.A1 = c.A1 + c.A0; goto L8003839C;
++            case 0x80038248u: c.A1 = c.A1 + c.A0; goto L800383C8;
++            case 0x80038250u: c.A1 = c.A1 + c.A0; goto L800383E4;
++            case 0x80038258u: c.A1 = c.A1 + c.A0; goto L80038410;
++            case 0x80038260u: c.A1 = c.A1 + c.A0; goto L8003842C;
++            case 0x80038268u: c.A1 = c.A1 + c.A0; goto L800384A4;
++            case 0x80038270u: c.A1 = c.A1 + c.A0; goto L800384C4;
++            case 0x80038278u: c.A1 = c.A1 + c.A0; goto L800384E8;
++            case 0x80038280u: c.A1 = c.A1 + c.A0; goto L80038510;
++            case 0x80038288u: c.A1 = c.A1 + c.A0; goto L80038590;
++            case 0x80038290u: c.A1 = c.A1 + c.A0; goto L800385B0;
++            case 0x80038298u: c.A1 = c.A1 + c.A0; goto L800385D4;
++            case 0x800382A0u: c.A1 = c.A1 + c.A0; goto L800385FC;
++            case 0x800382A8u: c.A1 = c.A1 + c.A0; goto L8003867C;
++            case 0x800382B0u: c.A1 = c.A1 + c.A0; goto L8003869C;
++            case 0x800382B8u: c.A1 = c.A1 + c.A0; goto L800386C0;
++            case 0x800382C0u: c.A1 = c.A1 + c.A0; goto L800386E8;
++            case 0x800382C8u: c.A1 = c.A1 + c.A0; goto L80038790;
++            case 0x800382D0u: c.A1 = c.A1 + c.A0; goto L800387B0;
++            case 0x800382D8u: c.A1 = c.A1 + c.A0; goto L800387D4;
++            case 0x800382E0u: c.A1 = c.A1 + c.A0; goto L800387FC;
++            case 0x800382E8u: c.A1 = c.A1 + c.A0; goto L80038824;
++            case 0x800382F0u: c.A1 = c.A1 + c.A0; goto L8003884C;
++            case 0x800382F8u: c.A1 = c.A1 + c.A0; goto L80038878;
++            case 0x80038300u: c.A1 = c.A1 + c.A0; goto L800388A8;
++            case 0x80038308u: goto L80038308;
++            default: Dispatcher.Call(c, m, c.At); return;
+         }
+-        c.A1 = c.A1 + c.A0;
+         L80038308: ;
+         c.At = 0x80040000u;
+         c.At = c.At - 0x7CE0u;
+         c.V0 = c.FP << 3;
+         c.At = c.At + c.V0;
+         c.FP = c.FP + 0x1u;
+-        Dispatcher.Call(c, m, c.At);
+-        return;
+-        if ((int)0u >= 0) {
+-            c.S7 = c.RA + 0u;
+-            goto L80038148;
+-        }
+-        c.S7 = c.RA + 0u;
+-        if ((int)0u >= 0) {
+-            c.T8 = c.RA + 0u;
+-            goto L80038148;
+-        }
+-        c.T8 = c.RA + 0u;
+-        if ((int)0u >= 0) {
+-            c.T9 = c.RA + 0u;
+-            goto L80038148;
+-        }
+-        c.T9 = c.RA + 0u;
+-        if ((int)0u >= 0) {
+-            c.GP = c.RA + 0u;
+-            goto L80038148;
+-        }
+-        c.GP = c.RA + 0u;
+-        if ((int)0u >= 0) {
+-            c.SP = c.RA + 0u;
+-            goto L80038148;
+-        }
+-        c.SP = c.RA + 0u;
+-        if ((int)0u >= 0) {
+-            c.S6 = c.RA + 0u;
+-            goto L80038148;
+-        }
+-        c.S6 = c.RA + 0u;
+-        if ((int)0u >= 0) {
+-            c.T0 = c.RA + 0u;
+-            goto L80038148;
++        switch (c.At)
++        {
++            case 0x80038320u: c.S7 = c.RA + 0u; goto L80038148;
++            case 0x80038328u: c.T8 = c.RA + 0u; goto L80038148;
++            case 0x80038330u: c.T9 = c.RA + 0u; goto L80038148;
++            case 0x80038338u: c.GP = c.RA + 0u; goto L80038148;
++            case 0x80038340u: c.SP = c.RA + 0u; goto L80038148;
++            case 0x80038348u: c.S6 = c.RA + 0u; goto L80038148;
++            case 0x80038350u: c.T0 = c.RA + 0u; goto L80038148;
++            case 0x80038358u: goto L80038358;
++            default: Dispatcher.Call(c, m, c.At); return;
+         }
+-        c.T0 = c.RA + 0u;
+         L80038358: ;
+         Bios.Break(c, m);
+         if ((int)0u >= 0) {

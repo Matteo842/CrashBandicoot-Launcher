@@ -9,21 +9,20 @@ public sealed class PipelineProgress
 
 public static class RecompPipeline
 {
-    public static string ConfigPath
+    public static string ConfigPath => ConfigPathFor(DiscRegion.NtscU);
+
+    public static string ConfigPathFor(DiscRegion region)
     {
-        get
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new[]
         {
-            var baseDir = AppContext.BaseDirectory;
-            var candidates = new[]
-            {
-                Path.Combine(baseDir, "Recomp", "CrashBandicoot.json"),
-                Path.Combine(baseDir, "CrashBandicoot.json"),
-                Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "Recomp", "CrashBandicoot.json")),
-            };
-            foreach (var c in candidates)
-                if (File.Exists(c)) return c;
-            throw new FileNotFoundException("CrashBandicoot.json not found.");
-        }
+            Path.Combine(baseDir, "Recomp", region.ConfigFile),
+            Path.Combine(baseDir, region.ConfigFile),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "Recomp", region.ConfigFile)),
+        };
+        foreach (var c in candidates)
+            if (File.Exists(c)) return c;
+        throw new FileNotFoundException($"{region.ConfigFile} not found.");
     }
 
     /// <summary>Ensure the prepared game under game/ exists for this disc; returns DLL path.</summary>
@@ -51,7 +50,9 @@ public static class RecompPipeline
 
         var textProgress = new Progress<string>(msg => Report("Recompile", msg, 0.35f));
         Report("Recompile", "Recompiling from your disc (first time only)…", 0.15f);
-        RecompRunner.Run(ConfigPath, v.CuePath, srcDir, textProgress);
+        var region = v.Region;
+        RecompRunner.Run(ConfigPathFor(region), v.CuePath, srcDir, textProgress,
+            RecompRunner.FindPatchPath(region.PatchFile), region.GeomDelta);
 
         Report("Compile", "Compiling native game assembly…", 0.7f);
         GameCompiler.CompileToDll(srcDir, dllPath, new Progress<string>(msg => Report("Compile", msg, 0.85f)));

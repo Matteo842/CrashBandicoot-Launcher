@@ -12,7 +12,8 @@ public static class RecompRunner
         string cuePath,
         string outDir,
         IProgress<string>? progress = null,
-        string? postPassPatchPath = null)
+        string? postPassPatchPath = null,
+        uint geomDelta = 0)
     {
         // Generated C# must not pick up the phone/OS thousands separator
         // (it-IT "1.024", sv-SE "1 024") or Roslyn reports CS1525.
@@ -22,7 +23,7 @@ public static class RecompRunner
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         try
         {
-            RunCore(configTemplatePath, cuePath, outDir, progress, postPassPatchPath);
+            RunCore(configTemplatePath, cuePath, outDir, progress, postPassPatchPath, geomDelta);
         }
         finally
         {
@@ -36,7 +37,8 @@ public static class RecompRunner
         string cuePath,
         string outDir,
         IProgress<string>? progress,
-        string? postPassPatchPath)
+        string? postPassPatchPath,
+        uint geomDelta)
     {
         progress?.Report("Loading recompiler config…");
         if (!File.Exists(configTemplatePath))
@@ -74,22 +76,24 @@ public static class RecompRunner
         progress?.Report("Applying Crash compatibility post-pass…");
         var mainCs = Path.Combine(resolvedOut, "main.cs");
         var patch = postPassPatchPath ?? FindPatchPath();
-        PostPassApplier.Apply(mainCs, patch);
+        PostPassApplier.Apply(mainCs, patch, geomDelta);
 
         progress?.Report("Recompilation finished.");
     }
 
-    static string FindPatchPath()
+    static string FindPatchPath() => FindPatchPath("main.cs.patch");
+
+    public static string FindPatchPath(string fileName)
     {
         var baseDir = AppContext.BaseDirectory;
         var candidates = new[]
         {
-            Path.Combine(baseDir, "Recomp", "Patches", "main.cs.patch"),
-            Path.Combine(baseDir, "Patches", "main.cs.patch"),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "Recomp", "Patches", "main.cs.patch")),
+            Path.Combine(baseDir, "Recomp", "Patches", fileName),
+            Path.Combine(baseDir, "Patches", fileName),
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "Recomp", "Patches", fileName)),
         };
         foreach (var c in candidates)
             if (File.Exists(c)) return c;
-        throw new FileNotFoundException("main.cs.patch not found. Ensure Recomp/Patches is copied to the output.");
+        throw new FileNotFoundException($"{fileName} not found. Ensure Recomp/Patches is copied to the output.");
     }
 }

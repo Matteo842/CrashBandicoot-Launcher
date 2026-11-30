@@ -60,6 +60,7 @@
 
   <ItemGroup>
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\DiscValidator.cs" Link="Shared\DiscValidator.cs" />
+    <Compile Include="..\CrashBandicoot.Launcher\Recomp\DiscRegion.cs" Link="Shared\DiscRegion.cs" />
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\GameCompiler.cs" Link="Shared\GameCompiler.cs" />
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\GameLoader.cs" Link="Shared\GameLoader.cs" />
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\PostPassApplier.cs" Link="Shared\PostPassApplier.cs" />
@@ -81,6 +82,10 @@
                   Link="Recomp\CrashBandicoot.json" />
     <AndroidAsset Include="..\CrashBandicoot.Launcher\Recomp\Patches\main.cs.patch"
                   Link="Recomp\Patches\main.cs.patch" />
+    <AndroidAsset Include="..\CrashBandicoot.Launcher\Recomp\CrashBandicoot.pal.json"
+                  Link="Recomp\CrashBandicoot.pal.json" />
+    <AndroidAsset Include="..\CrashBandicoot.Launcher\Recomp\Patches\main.cs.pal.patch"
+                  Link="Recomp\Patches\main.cs.pal.patch" />
     <AndroidAsset Include="..\examples\mods\auto-spin\mod.json"
                   Link="ExampleMods\auto-spin\mod.json" />
     <AndroidAsset Include="..\examples\mods\auto-spin\AutoSpinMod.cs"
