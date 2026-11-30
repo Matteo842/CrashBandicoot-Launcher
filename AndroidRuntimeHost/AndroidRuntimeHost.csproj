@@ -7,8 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>io.github.matteo842.crashlauncher.runtime</ApplicationId>
-    <ApplicationVersion>25</ApplicationVersion>
-    <ApplicationDisplayVersion>2.8</ApplicationDisplayVersion>
+    <ApplicationVersion>26</ApplicationVersion>
+    <ApplicationDisplayVersion>2.9</ApplicationDisplayVersion>
     <AndroidLinkMode>None</AndroidLinkMode>
     <!-- CoreCLR instead of Mono JIT (experimental in .NET 10, warning XA1040).
          S24, Rolling Stones 16:9: game logic 4.9 -> 1.3 ms per frame, 16:9 side
