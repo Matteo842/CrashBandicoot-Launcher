@@ -128,7 +128,7 @@ public sealed class PSMemory : IMemory
     // Crash SCUS-94900: .sbss global pointer. Geom jump-table stubs temporarily load
     // $gp with AND masks (0x00FFFFFF / 0x0000FFFF); a recompiler `return` instead of
     // `jr` can leave that mask in place, so later `lw ..., 4($gp)` hits 0x01000003.
-    const uint CrashBandicootGp = 0x800563FCu;
+    static uint CrashBandicootGp => RecompOne.Runtime.Host.GameRegion.Gp;
 
     int _memYield = 65536;
 

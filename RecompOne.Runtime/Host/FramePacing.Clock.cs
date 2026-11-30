@@ -13,7 +13,7 @@ public static partial class FramePacing
 {
     public static bool IsActive(IMemory? m)
     {
-        if (!WantsUnlock || m == null || _inNsInit) return false;
+        if (GameRegion.IsPal || !WantsUnlock || m == null || _inNsInit) return false;
         // Interpolated FPS: the logic is the original 30 FPS one, never delta-timed.
         if (_interpOn) return false;
         if (!_levelReady) return false;

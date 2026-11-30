@@ -10,7 +10,8 @@ namespace CrashBandicoot.Launcher.Recomp;
 /// </summary>
 public static class PostPassApplier
 {
-    public static void Apply(string mainCsPath, string patchPath)
+    /// <param name="geomDelta">PAL (SCES-00344): the geom routines sit 0x2C0 higher; 0 = NTSC-U.</param>
+    public static void Apply(string mainCsPath, string patchPath, uint geomDelta = 0)
     {
         if (!File.Exists(mainCsPath))
             throw new FileNotFoundException("Generated main.cs not found.", mainCsPath);
@@ -20,6 +21,7 @@ public static class PostPassApplier
         var original = NormalizeLf(File.ReadAllText(mainCsPath));
         var patch = NormalizeLf(File.ReadAllText(patchPath));
         var patched = ApplyUnified(original, patch);
+        _geomDelta = geomDelta;
         patched = FixGeomJumpTableReturns(patched);
         File.WriteAllText(mainCsPath, patched.Replace("\n", Environment.NewLine));
     }
@@ -30,10 +32,23 @@ public static class PostPassApplier
     /// clobbering GP/SP as temps, and splits 80036BF4/80036D9C so the triangle
     /// loop's continue at 80036CAC becomes an unmapped <c>Dispatcher.Call</c>.
     /// </summary>
+    static uint _geomDelta;
+
+    /// <summary>Moves the NTSC-U geom addresses in a template by <see cref="_geomDelta"/>.</summary>
+    static string Shift(string text)
+    {
+        if (_geomDelta == 0) return text;
+        text = Regex.Replace(text, @"(?<=func_|L|0x)8003[67][0-9A-F]{3}",
+            mm => (Convert.ToUInt32(mm.Value, 16) + _geomDelta).ToString("X8"));
+        // lui/addiu split of 0x800364D4 / 0x80036D9C (no carry for small deltas).
+        return text.Replace("0x64D4u", $"0x{0x64D4u + _geomDelta:X4}u")
+                   .Replace("0x6D9Cu", $"0x{0x6D9Cu + _geomDelta:X4}u");
+    }
+
     static string FixGeomJumpTableReturns(string src)
     {
-        if (src.Contains("func_80036BF4_impl", StringComparison.Ordinal) &&
-            src.Contains("L80036CAC:", StringComparison.Ordinal))
+        if (src.Contains(Shift("func_80036BF4_impl"), StringComparison.Ordinal) &&
+            src.Contains(Shift("L80036CAC:"), StringComparison.Ordinal))
             return src; // already merged
 
         // 80036340: jr into the inlined table body (restores SP/GP at epilogue).
@@ -165,7 +180,9 @@ public static class PostPassApplier
     /// </summary>
     static string RouteFxJumpTable(string src, string jump, uint tableBase, string tail)
     {
-        jump = NormalizeLf(jump);
+        jump = Shift(NormalizeLf(jump));
+        tableBase += _geomDelta;
+        tail = Shift(tail);
         int at = src.IndexOf(jump, StringComparison.Ordinal);
         if (at < 0)
             throw new InvalidDataException(
@@ -200,8 +217,8 @@ public static class PostPassApplier
 
     static string ReplaceOnce(string src, string oldText, string newText)
     {
-        oldText = NormalizeLf(oldText);
-        newText = NormalizeLf(newText);
+        oldText = Shift(NormalizeLf(oldText));
+        newText = Shift(NormalizeLf(newText));
         var idx = src.IndexOf(oldText, StringComparison.Ordinal);
         if (idx < 0)
             throw new InvalidDataException(

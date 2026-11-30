@@ -219,7 +219,7 @@ public static class Dispatcher
         if (!spLooksTemp) return;
 
         if (c.GP is 0x00FFFFFFu or 0x0000FFFFu)
-            c.GP = 0x800563FCu;
+            c.GP = RecompOne.Runtime.Host.GameRegion.Gp;
 
         uint saved = m.ReadU32(0x1F800034u);
         if (saved >= 0x80000000u && saved < 0x80800000u)

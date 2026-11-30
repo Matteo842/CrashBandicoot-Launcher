@@ -14,14 +14,14 @@ public static class LibEtc
     static long _lastVblankTs;
     static int _catchUpGuard;
 
-    const uint VBlankCountAddr = 0x800549F0u;
-    const uint TicksElapsedAddr = 0x80034520u;
+    static uint VBlankCountAddr => GameRegion.VBlankCountAddr;
+    static uint TicksElapsedAddr => GameRegion.TicksElapsedAddr;
     const uint TicksPerVBlank = 17u;
     /// <summary>
     /// GpuUpdate's 30 FPS limiter: <c>if (ticks_elapsed - c2_p-&gt;draw_stamp &lt; 25) VSync(0)</c>.
     /// Return address of that second VSync(0) (the first returns to 0x800170FC).
     /// </summary>
-    const uint GpuLimiterVSyncRa = 0x8001712Cu;
+    static uint GpuLimiterVSyncRa => GameRegion.GpuLimiterVSyncRa;
     /// <summary>PsyQ VSync (0x8003E4F0) does SP -= 0x20 and saves its RA at SP+0x18.</summary>
     const uint PsyqVSyncRaSlot = 0x18u;
 
