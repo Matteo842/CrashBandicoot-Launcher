@@ -56,7 +56,7 @@ Every extra is optional: each one has its own switch in Settings, so you can pla
 
 You need your own dump of **Crash Bandicoot (USA)**, serial **SCUS-94900**, as a `.chd` or as a `.cue` with its `.bin`. The game is not included here; read [the fine print](#the-fine-print).
 
-The European disc (**SCES-00344**) works too, as the original game only: delta time (higher FPS), widescreen and the extras that read game memory (box counter, gem hints, cheats, lives on the memory card, the Start pause menu) need the USA disc for now.
+The European disc (**SCES-00344**) works too, in early support: it runs the original game at 25 FPS. Delta time (higher FPS), widescreen, the box counter, gem hints, lives on the memory card and instant save need the USA disc for now.
 
 ### Windows
 

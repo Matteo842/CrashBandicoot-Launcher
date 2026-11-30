@@ -37,7 +37,7 @@ public sealed record DiscRegion(
 
     /// <summary>Shown once per PAL session and in the launcher.</summary>
     public const string PalNotice =
-        "European version (SCES-00344): you are playing the original game. " +
-        "Delta time (higher FPS), widescreen, the box counter, gem hints, cheats, lives on the memory card " +
-        "and the Start pause menu are available only with the USA disc (SCUS-94900) for now.";
+        "European version (SCES-00344), early support: you are playing the original game at 25 FPS. " +
+        "Delta time (higher FPS), widescreen, the box counter, gem hints, lives on the memory card " +
+        "and instant save are available only with the USA disc (SCUS-94900) for now.";
 }
