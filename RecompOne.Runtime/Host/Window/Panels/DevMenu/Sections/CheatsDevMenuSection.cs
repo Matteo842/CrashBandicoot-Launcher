@@ -12,7 +12,9 @@ internal sealed class CheatsDevMenuSection : IDevMenuSection
 
     public void Draw()
     {
-        ImGuiEx.TextDisabled("NTSC-U (SCUS-94900) — applied every frame while enabled");
+        ImGuiEx.TextDisabled(GameRegion.IsPal
+            ? "PAL (SCES-00344) — applied every frame while enabled"
+            : "NTSC-U (SCUS-94900) — applied every frame while enabled");
         ImGui.Spacing();
 
         bool infinite = CheatConfig.InfiniteLives;
@@ -78,7 +80,11 @@ internal sealed class CheatsDevMenuSection : IDevMenuSection
             CheatManager.SetAllGems(false);
         ImGuiEx.TextDisabled("All 26 gems (clear + colored). Reload the level to apply — e.g. warp to The Great Hall.");
 
+        ImGui.BeginDisabled(!CheatManager.InstantSaveMenuSupported);
         if (ImGui.Button("Instant Save Menu", new Vector2(-1, 0)))
             CheatManager.OpenInstantSaveMenu();
+        ImGui.EndDisabled();
+        if (!CheatManager.InstantSaveMenuSupported)
+            ImGuiEx.TextDisabled("Not on PAL yet: its menu address is NTSC-U only.");
     }
 }

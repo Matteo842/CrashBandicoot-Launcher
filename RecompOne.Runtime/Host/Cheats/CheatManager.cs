@@ -6,7 +6,10 @@ using RecompOne.Runtime.Memory;
 
 namespace RecompOne.Runtime.Host.Cheats;
 
-/// <summary>Applies cheat RAM writes for Crash Bandicoot NTSC-U (SCUS-94900).</summary>
+/// <summary>
+/// Applies cheat RAM writes and the Dev Menu warp. NTSC-U (SCUS-94900) addresses,
+/// PAL (SCES-00344) ones from <see cref="GameRegion"/>.
+/// </summary>
 public static class CheatManager
 {
     // In a level, lives and Wumpa are WillC process vars (LifeCount, FruitCount), so
@@ -17,54 +20,56 @@ public static class CheatManager
     const uint ObjFruitCountOff = 0x160u;
     const uint ObjLifeCountOff = 0x164u;
 
-    const uint MapLivesAddr = 0x800618EC;
-    const uint MapMaskAddr = 0x800618F0;
-    const uint LevelSelectAddr = 0x80061948;
+    static uint MapLivesAddr => GameRegion.GoolGlobal(0x800618ECu);
+    static uint MapMaskAddr => GameRegion.GoolGlobal(0x800618F0u);
+    static uint LevelSelectAddr => GameRegion.GoolGlobal(0x80061948u);
     // GOOL globals (wurlyfox/c1 globals.h): item_pool2 holds the map keys,
     // map_key_links only draws the key paths and is copied from item_pool2 on map spawn.
-    const uint ItemPool2Addr = 0x800619AC;
-    const uint MapKeyLinksAddr = 0x800619B8;
+    static uint ItemPool2Addr => GameRegion.GoolGlobal(0x800619ACu);
+    static uint MapKeyLinksAddr => GameRegion.GoolGlobal(0x800619B8u);
     const uint KeyBits = 1u << 10 | 1u << 20; // Jaws of Darkness key | Sunset Vista key
     // goolstdlib ITEM_GEM1..26: item_pool1 holds 24 of them (colored: green 12, red 24,
     // orange 20, blue 21, purple 25, yellow 29), item_pool2 the last two clear gems.
-    const uint ItemPool1Addr = 0x80061988u;
+    static uint ItemPool1Addr => GameRegion.GoolGlobal(0x80061988u);
     const uint GemBits1 =
         1u << 1 | 1u << 2 | 1u << 3 | 1u << 4 | 1u << 5 | 1u << 7 | 1u << 8 | 1u << 9
         | 1u << 10 | 1u << 12 | 1u << 13 | 1u << 14 | 1u << 15 | 1u << 16 | 1u << 18 | 1u << 19
         | 1u << 20 | 1u << 21 | 1u << 23 | 1u << 24 | 1u << 25 | 1u << 26 | 1u << 27 | 1u << 29;
     const uint GemBits2 = 1u << 8 | 1u << 18;
     // Checkpoint copies of the pools (c1 globals.h) — restored on death.
-    const uint SavedItemPool1Addr = 0x80061A1Cu;
-    const uint SavedItemPool2Addr = 0x80061A20u;
+    static uint SavedItemPool1Addr => GameRegion.GoolGlobal(0x80061A1Cu);
+    static uint SavedItemPool2Addr => GameRegion.GoolGlobal(0x80061A20u);
     // GOOL counters are 24.8 fixed-point (HUD prints value >> 8): 99 lives = 0x6300.
     const uint One = 0x100u;
     const uint Count99 = 99u * One;
+    // NTSC-U heap address with no PAL mapping yet: the button is off on PAL.
     const uint InstantSaveMenuAddr = 0x800A264C;
-    // SCUS-94900: current level ID (cbhacks / GpuHle). Prefer Catalog.LevelIdAddr at runtime.
-    public const uint LevelIdAddr = 0x80056710;
+    public static bool InstantSaveMenuSupported => !GameRegion.IsPal;
+    // Current level ID (cbhacks / GpuHle): 0x80056710 NTSC-U. Prefer Catalog.LevelIdAddr at runtime.
+    public static uint LevelIdAddr => GameRegion.LevelIdAddr;
     // c1 ns.c next_lid: GOOL loadlevel writes it, the main loop loads it when != -1.
-    const uint NextLevelIdAddr = 0x80056714u;
+    static uint NextLevelIdAddr => GameRegion.NextLevelIdAddr;
     // c1 level.c bonus_return: the main loop sets it before NSInit when next_lid is -2.
-    const uint BonusReturnAddr = 0x80056490u;
+    static uint BonusReturnAddr => GameRegion.BonusReturnAddr;
     // c1 level.c savestate.lid (level_state at 0x80057974). Crash's spawn saves it;
     // a bonus round's loadcheckpoint reloads that level at the saved zone.
-    const uint SaveStateLidAddr = 0x800579A4u;
+    static uint SaveStateLidAddr => GameRegion.SaveStateLidAddr;
     // c1 globals.h game_state: DispC sets PLAYING (WillC EventStatus 5) before a bonus round.
-    const uint GameStateAddr = 0x800618D0u;
+    static uint GameStateAddr => GameRegion.GoolGlobal(0x800618D0u);
     const uint GameStatePlaying = 0x100u;
     // GOOL globals the warp map sets before loadlevel (IsldC) and the engine
     // resets when loading LID_TITLE (c1 main.c) — a direct warp skips both.
-    const uint RespawnCountAddr = 0x800618A0u;
-    const uint TitleStateAddr = 0x800618D4u;
-    const uint SavedTitleStateAddr = 0x800618D8u;
-    const uint CurMapLevelAddr = 0x800618DCu;
-    const uint CortexCountAddr = 0x800618F8u;
-    const uint BrioCountAddr = 0x800618FCu;
-    const uint TawnaCountAddr = 0x80061900u;
-    const uint MapLevelEnteredAddr = 0x8006194Cu;
-    const uint BonusRoundAddr = 0x8006197Cu;
-    const uint CheckpointIdAddr = 0x800619A0u;
-    const uint DeathCountAddr = 0x80061A3Cu;
+    static uint RespawnCountAddr => GameRegion.GoolGlobal(0x800618A0u);
+    static uint TitleStateAddr => GameRegion.GoolGlobal(0x800618D4u);
+    static uint SavedTitleStateAddr => GameRegion.GoolGlobal(0x800618D8u);
+    static uint CurMapLevelAddr => GameRegion.GoolGlobal(0x800618DCu);
+    static uint CortexCountAddr => GameRegion.GoolGlobal(0x800618F8u);
+    static uint BrioCountAddr => GameRegion.GoolGlobal(0x800618FCu);
+    static uint TawnaCountAddr => GameRegion.GoolGlobal(0x80061900u);
+    static uint MapLevelEnteredAddr => GameRegion.GoolGlobal(0x8006194Cu);
+    static uint BonusRoundAddr => GameRegion.GoolGlobal(0x8006197Cu);
+    static uint CheckpointIdAddr => GameRegion.GoolGlobal(0x800619A0u);
+    static uint DeathCountAddr => GameRegion.GoolGlobal(0x80061A3Cu);
     const uint TitleStateMap = 15u;
     // Stormy Ascent: cut level, still on the disc. Map slots 32–39 have no map node
     // (IsldC GotoIslandProg skips them) and no gem of their own, so finishing it
@@ -79,10 +84,10 @@ public static class CheatManager
     const uint StormyBonusRound = 20u;
     // c1 level.c: a new game starts the map at 99 (IsldC turns it into slot 1).
     const uint NewGameMapLevel = 99u;
-    const uint CrashPtrAddr = 0x800566B4u;
-    const uint FramesElapsedAddr = 0x80060E04u;
+    static uint CrashPtrAddr => GameRegion.CrashPtrAddr;
+    static uint FramesElapsedAddr => GameRegion.FramesElapsedAddr;
     // c1 level.c cur_zone: the camera's zone entry, always resident.
-    const uint CurZoneAddr = 0x80057914u;
+    static uint CurZoneAddr => GameRegion.CurZoneAddr;
     const uint ObjZoneOff = 0x28u;
     const uint ObjStateOff = 0x2Cu;
     const uint ObjTransOff = 0x80u;
@@ -175,7 +180,6 @@ public static class CheatManager
 
     public static void Apply()
     {
-        if (RecompOne.Runtime.Host.GameRegion.IsPal) return; // NTSC-U addresses
         var mem = Runtime.Mem;
         if (mem == null) return;
 
@@ -519,6 +523,7 @@ public static class CheatManager
 
     public static void OpenInstantSaveMenu()
     {
+        if (!InstantSaveMenuSupported) return;
         _instantSaveHoldFrames = 8;
         Runtime.Mem?.WriteU16(InstantSaveMenuAddr, 4);
     }

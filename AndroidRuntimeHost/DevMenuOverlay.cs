@@ -283,7 +283,10 @@ sealed partial class DevMenuOverlay : FrameLayout
             if (!CheatManager.Give99Wumpa())
                 Toast("No unique active level slot — try mid-level.");
         });
-        FullButton("Instant Save Menu", () => CheatManager.OpenInstantSaveMenu());
+        if (CheatManager.InstantSaveMenuSupported)
+            FullButton("Instant Save Menu", () => CheatManager.OpenInstantSaveMenu());
+        else
+            Hint("Instant Save Menu: not on PAL yet (NTSC-U address).");
     }
 
     void BuildLevels()
@@ -560,12 +563,12 @@ sealed partial class DevMenuOverlay : FrameLayout
         Body($"Accounted (non-zero rows): {FormatBytes(accounted)}");
         Hint("+ JIT of game.recomp.dll, .NET, display RTs, driver overhead");
         Divider();
-        Hint("Guest watches (SCUS-94900)");
-        Body(GuestLine("ticks_elapsed", 0x80034520));
-        Body(GuestLine("frames_elapsed", 0x80060E04));
-        Body(GuestLine("vblank counter", 0x800549F0));
-        Body(GuestLine("title_state", 0x800618D4));
-        Body(GuestLine("pads[0]", 0x8005E71C));
+        Hint(GameRegion.IsPal ? "Guest watches (SCES-00344)" : "Guest watches (SCUS-94900)");
+        Body(GuestLine("ticks_elapsed", GameRegion.TicksElapsedAddr));
+        Body(GuestLine("frames_elapsed", GameRegion.FramesElapsedAddr));
+        Body(GuestLine("vblank counter", GameRegion.VBlankCountAddr));
+        Body(GuestLine("title_state", GameRegion.GoolGlobal(0x800618D4u)));
+        Body(GuestLine("pads[0]", GameRegion.Pads0Addr));
         if (CheatManager.TryGetLevelId(out var levelId))
             Body($"level_id: {levelId}  (0x{CheatManager.LevelIdAddr:X8})");
         else

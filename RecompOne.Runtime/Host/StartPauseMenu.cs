@@ -22,13 +22,14 @@ public static class StartPauseMenu
     public static Action? PlatformOpen { get; set; }
     public static Func<bool>? PlatformIsOpen { get; set; }
 
-    // NTSC-U globals of CoreLoop's can_pause (wurlyfox/c1 main.c; retail 0x80012030).
-    const uint PausedAddr = 0x80056400u;
+    // Globals of CoreLoop's can_pause (wurlyfox/c1 main.c; retail 0x80012030 NTSC-U,
+    // 0x80012050 PAL). Per region in GameRegion.
+    static uint PausedAddr => GameRegion.PausedAddr;
     /// <summary><c>ns.ldat</c>; the level id CoreLoop tests is at +4.</summary>
-    const uint NsLdatAddr = 0x8005C53Cu;
+    static uint NsLdatAddr => GameRegion.NsLdatAddr;
     /// <summary>GOOL TITLEPAUSESTATE: IsldC sets it on the map, CardC −1 on the save screens.</summary>
-    const uint TitlePauseStateAddr = 0x800619B4u;
-    const uint PbakStateAddr = 0x80061A30u;
+    static uint TitlePauseStateAddr => GameRegion.TitlePauseStateAddr;
+    static uint PbakStateAddr => GameRegion.PbakStateAddr;
     /// <summary>Title, menus and the island map.</summary>
     const uint LidTitle = 0x19u;
     const uint LidLevelEnd = 0x2Du;
@@ -54,7 +55,6 @@ public static class StartPauseMenu
     /// <param name="padStart">Pad 1 Start binding is down (keyboard Start = Enter also picks menu rows).</param>
     public static void Filter(bool padStart)
     {
-        if (GameRegion.IsPal) return; // Start goes to the game: pause checks read NTSC-U addresses
         var pause = PanelManager.Get<PauseMenuPopup>();
         var platformOpen = pause == null ? PlatformOpen : null;
         if (pause == null && (platformOpen == null || PlatformIsOpen == null)) return;

@@ -21,6 +21,13 @@ public sealed record DiscRegion(
 
     public static readonly DiscRegion[] All = [NtscU, Pal];
 
+    /// <summary>
+    /// Bump when CrashBandicoot.pal.json or main.cs.pal.patch changes: PAL players
+    /// then recompile once. (NTSC-U uses GameStore.PipelineVersion.)
+    /// 2 = PalHooks.PreNsInit for the Dev Menu warp.
+    /// </summary>
+    public const string PalBuild = "pal-2";
+
     public static DiscRegion FromGameId(string? gameId) =>
         All.FirstOrDefault(r => string.Equals(r.GameId, gameId, StringComparison.OrdinalIgnoreCase)) ?? NtscU;
 

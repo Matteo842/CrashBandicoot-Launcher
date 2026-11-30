@@ -70,6 +70,11 @@
       "address": "8003428C",
       "target": "RecompOne.Runtime.Sdk.LibMem.RMemcpy",
       "mode": "replace"
+    },
+    {
+      "address": "80015FFC",
+      "target": "RecompOne.Runtime.Host.PalHooks.PreNsInit",
+      "mode": "pre"
     }
   ],
   "overlays": []

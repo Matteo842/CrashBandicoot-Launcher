@@ -24,7 +24,7 @@ All scripts run from `artifacts/pal`.
 | `scripts/fuzzy.py`, `site.py`, `mdis.py` | Fuzzy function match, call-site lookup, capstone disassembler (`mdis.py eu 8001BB30 20`, `mdis.py us callers 800439A4`). |
 | `scripts/gen_pal_post.py` | EU post-pass: translated USA hunks that still match + EU decompressor Duff switches. |
 | `scripts/jrtables.py` | Generic: every `jr reg` into a table of `b target` becomes a C# `switch` (plus the fall-through entry). |
-| `CrashBandicoot.pal.json` | Recompiler config for the EU exe: HLE SDK names at EU addresses, no FramePacing hooks. |
+| `CrashBandicoot.pal.json` | Recompiler config for the EU exe: HLE SDK names at EU addresses, no FramePacing hooks; only `PalHooks.PreNsInit` at EU NsInit `80015FFC` (Dev Menu warp). Keep in sync with `CrashBandicoot.Launcher/Recomp/CrashBandicoot.pal.json`, and bump `DiscRegion.PalBuild` whenever that file or `main.cs.pal.patch` changes (forces the PAL recompile). |
 | `boot/` | Harness: `recomp`, `post <patch> <geomDelta>`, `compile`, `run <secs> [t:btn[:dur]]...`; `PAL_LEVEL=n` boots a level directly (hooks EU NsInit `func_80015FFC`). |
 | `scripts/build_eu.sh` | recomp → post-passes → compile. |
 | `scripts/runshot.sh`, `shot.ps1` | Run with screenshots (the window is made topmost while shooting). |

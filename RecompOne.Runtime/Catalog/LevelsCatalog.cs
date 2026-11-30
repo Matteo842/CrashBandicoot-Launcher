@@ -13,7 +13,7 @@ public sealed class LevelsCatalog
 
     LevelsCatalog(uint levelIdAddr, IEnumerable<LevelInfo> levels)
     {
-        LevelIdAddr = levelIdAddr;
+        _levelIdAddr = levelIdAddr;
         _byId = new Dictionary<uint, LevelInfo>();
         _bySlug = new Dictionary<string, LevelInfo>(StringComparer.OrdinalIgnoreCase);
         foreach (var level in levels)
@@ -24,7 +24,10 @@ public sealed class LevelsCatalog
         }
     }
 
-    public uint LevelIdAddr { get; }
+    readonly uint _levelIdAddr;
+
+    /// <summary>The catalog's (SCUS-94900) address; the PAL disc keeps the level id elsewhere.</summary>
+    public uint LevelIdAddr => Host.GameRegion.IsPal ? Host.GameRegion.LevelIdAddr : _levelIdAddr;
     public int Count => _byId.Count;
 
     public bool TryGet(uint id, out LevelInfo info) => _byId.TryGetValue(id, out info!);

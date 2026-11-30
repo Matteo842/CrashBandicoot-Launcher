@@ -10,13 +10,20 @@ public static class LibEtc
 {
     static int _vcount;
     static readonly VSyncEvent _vsyncEvent = new();
-    static readonly long VblankTicks = Stopwatch.Frequency / 60;
+    /// <summary>One vblank in Stopwatch ticks: 60 Hz NTSC-U, 50 Hz on the PAL disc.</summary>
+    static long VblankTicks => GameRegion.IsPal ? Stopwatch.Frequency / 50 : Stopwatch.Frequency / 60;
     static long _lastVblankTs;
     static int _catchUpGuard;
 
     static uint VBlankCountAddr => GameRegion.VBlankCountAddr;
     static uint TicksElapsedAddr => GameRegion.TicksElapsedAddr;
-    const uint TicksPerVBlank = 17u;
+    /// <summary>
+    /// ticks_elapsed per vblank. The game's root-counter callback adds 1 per IRQ:
+    /// ~1020 Hz on NTSC-U (17 per 60 Hz vblank; GpuUpdate steps 0x22 per frame,
+    /// limiter at 0x19). The PAL exe steps 0x28 per frame with its limiter at
+    /// 0x1E (EU 0x80017664 / 0x800175F0), so 20 per 50 Hz vblank (1000 Hz).
+    /// </summary>
+    static uint TicksPerVBlank => GameRegion.IsPal ? 20u : 17u;
     /// <summary>
     /// GpuUpdate's 30 FPS limiter: <c>if (ticks_elapsed - c2_p-&gt;draw_stamp &lt; 25) VSync(0)</c>.
     /// Return address of that second VSync(0) (the first returns to 0x800170FC).

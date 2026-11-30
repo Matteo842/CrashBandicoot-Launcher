@@ -35,10 +35,14 @@ internal sealed class DebugDevMenuSection : IDevMenuSection
 
         ImGui.Spacing();
         ImGui.TextUnformatted("Frame pacing");
+        ImGui.BeginDisabled(GameRegion.IsPal);
         bool camTrace = FramePacing.CameraTrace;
         if (ImGui.Checkbox("Camera trace", ref camTrace))
             FramePacing.CameraTrace = camTrace;
-        ImGuiEx.TextDisabled("One line per frame to logs/camtrace.txt (overwritten each time it is enabled).");
+        ImGui.EndDisabled();
+        ImGuiEx.TextDisabled(GameRegion.IsPal
+            ? "Not on PAL: frame pacing hooks are NTSC-U only."
+            : "One line per frame to logs/camtrace.txt (overwritten each time it is enabled).");
 
         ImGui.Spacing();
         ImGui.Separator();

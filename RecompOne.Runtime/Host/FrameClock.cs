@@ -96,8 +96,12 @@ public static class FrameClock
     public static void Throttle()
     {
         _runSignal.Wait();
-        double period = FramePacing.NeedsOriginalVblank ? (1000.0 / 60.0) : _frameMs;
-        if (SkipThrottle && !FramePacing.NeedsOriginalVblank) return;
+        // PAL disc: the original game on a 50 Hz vblank, whatever FPS / VSync is set
+        // (display VSync alone would present at the monitor's 60).
+        bool pal = GameRegion.IsPal;
+        double period = pal ? (1000.0 / 50.0)
+            : FramePacing.NeedsOriginalVblank ? (1000.0 / 60.0) : _frameMs;
+        if (SkipThrottle && !pal && !FramePacing.NeedsOriginalVblank) return;
 
         _nextFrameMs += period;
         double now = _clock.Elapsed.TotalMilliseconds;

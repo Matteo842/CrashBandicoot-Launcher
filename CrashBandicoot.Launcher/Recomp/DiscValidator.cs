@@ -209,6 +209,8 @@ public static class DiscValidator
                     : "Check that the .bin next to the .cue is complete and not locked by another program.");
         }
 
+        // PAL only: a new PAL config/post-pass gets a new game slot (NTSC-U slots untouched).
+        if (region!.IsPal) contentKey += "|" + DiscRegion.PalBuild;
         var fingerprint = FingerprintDisc(cuePath, binPath, contentKey);
         if (region!.IsPal)
             return new DiscValidation(

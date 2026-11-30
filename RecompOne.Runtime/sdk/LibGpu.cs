@@ -185,7 +185,10 @@ public static class LibGpu
         short scrW = S16(m, env + 0x0C), scrH = S16(m, env + 0x0E);
         byte isinter = m.ReadU8(env + 0x10);
         byte isrgb24 = m.ReadU8(env + 0x11);
-        bool pal = gpu.Pal;
+        // PsyQ PutDispEnv takes the TV standard from GetVideoMode(), which the PAL
+        // disc sets to MODE_PAL. The GP1(08) PAL bit is only written below, so
+        // gpu.Pal alone never turned on: 256 lines were clamped to the NTSC range.
+        bool pal = gpu.Pal || Host.GameRegion.IsPal;
 
         gpu.WriteGp1(0x05000000u | (((uint)dispY & 0x3FF) << 10) | ((uint)dispX & 0x3FF));
         Host.FramePacing.InterpNoteDisp(dispX, dispY);

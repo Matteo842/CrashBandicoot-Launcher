@@ -13,12 +13,13 @@ internal static class HostDiagnostics
     static double _fps = 60;
     static double _lastFpsSampleMs;
 
-    // Guest watches (SCUS-94900) — read-only
-    public const uint GuestTicksElapsed = 0x80034520;
-    public const uint GuestFramesElapsed = 0x80060E04;
-    public const uint GuestVblankCounter = 0x800549F0;
-    public const uint GuestTitleState = 0x800618D4;
-    public const uint GuestPads0 = 0x8005E71C;
+    // Guest watches — read-only (NTSC-U 0x80034520, 0x80060E04, 0x800549F0, 0x800618D4,
+    // 0x8005E71C; PAL from GameRegion).
+    public static uint GuestTicksElapsed => GameRegion.TicksElapsedAddr;
+    public static uint GuestFramesElapsed => GameRegion.FramesElapsedAddr;
+    public static uint GuestVblankCounter => GameRegion.VBlankCountAddr;
+    public static uint GuestTitleState => GameRegion.GoolGlobal(0x800618D4u);
+    public static uint GuestPads0 => GameRegion.Pads0Addr;
 
     public static double Fps => _fps;
     /// <summary>Presents per second that showed a newly drawn image.</summary>

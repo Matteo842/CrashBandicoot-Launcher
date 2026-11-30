@@ -33,6 +33,7 @@ internal sealed class RenderingDevMenuSection : IDevMenuSection
         ImGui.Separator();
         ImGui.Spacing();
 
+        ImGui.BeginDisabled(GameRegion.IsPal);
         bool widescreen = ConfigManager.View.Widescreen;
         if (ImGui.Checkbox("Native widescreen (16:9)", ref widescreen))
         {
@@ -40,6 +41,9 @@ internal sealed class RenderingDevMenuSection : IDevMenuSection
             HostWindow.ApplyWidescreen(widescreen);
             ConfigManager.SaveView(PanelManager.Panels);
         }
+        ImGui.EndDisabled();
+        if (GameRegion.IsPal)
+            ImGuiEx.TextDisabled("Not on PAL yet: 4:3 only.");
         ImGuiEx.TextDisabled("Native 16:9 gameplay with a wider view.");
         ImGuiEx.TextDisabled("Crates and other objects stay visible in the extra view.");
         ImGuiEx.TextDisabled("Menus, map, and cutscenes stay 4:3.");

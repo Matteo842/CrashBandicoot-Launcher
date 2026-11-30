@@ -24,22 +24,27 @@ namespace RecompOne.Runtime;
 public static class SpuStream
 {
     public const int SampleRate = 44100;
-    public const int FramesPerVblank = SampleRate / 60;
+    /// <summary>
+    /// Frames rendered per VBlank: 735 at 60 Hz (NTSC-U). The PAL disc runs on a
+    /// 50 Hz VBlank (its sequencer ticks 50 times a second), so 882.
+    /// </summary>
+    public static int FramesPerVblank => Host.GameRegion.IsPal ? SampleRate / 50 : SampleRate / 60;
+    const int NtscFramesPerVblank = SampleRate / 60;
 
     /// <summary>
     /// Queue fill the consumer steers towards (4 vblanks ≈ 67 ms): rides out
     /// the 50–70 ms game-thread hitches seen on a Galaxy S24.
     /// </summary>
-    const int TargetFrames = FramesPerVblank * 4;
+    const int TargetFrames = NtscFramesPerVblank * 4;
     const int Capacity = 1 << 14; // frames, ~370 ms
     const int Mask = Capacity - 1;
     /// <summary>Late vblanks rendered in one go after a hitch; longer stalls resync.</summary>
     const int MaxCatchUp = 6;
     const double MaxRateAdjust = 0.005;
 
-    static readonly long VblankPeriod = Stopwatch.Frequency / 60;
+    static long VblankPeriod => Host.GameRegion.IsPal ? Stopwatch.Frequency / 50 : Stopwatch.Frequency / 60;
     static readonly short[] _ring = new short[Capacity * 2];
-    static readonly short[] _vblank = new short[FramesPerVblank * 2];
+    static readonly short[] _vblank = new short[(SampleRate / 50) * 2];
     static long _written;
     static long _read;
     static long _nextVblank;
@@ -118,17 +123,18 @@ public static class SpuStream
 
     static void RenderVblank(Spu spu)
     {
-        spu.Mix(_vblank, FramesPerVblank);
+        int frames = FramesPerVblank;
+        spu.Mix(_vblank, frames);
 
         long w = _written;
-        if (w + FramesPerVblank - Volatile.Read(ref _read) > Capacity)
+        if (w + frames - Volatile.Read(ref _read) > Capacity)
             return; // nobody draining (output paused or failed)
         int at = (int)(w & Mask);
-        int first = Math.Min(FramesPerVblank, Capacity - at);
+        int first = Math.Min(frames, Capacity - at);
         Array.Copy(_vblank, 0, _ring, at * 2, first * 2);
-        if (first < FramesPerVblank)
-            Array.Copy(_vblank, first * 2, _ring, 0, (FramesPerVblank - first) * 2);
-        Volatile.Write(ref _written, w + FramesPerVblank);
+        if (first < frames)
+            Array.Copy(_vblank, first * 2, _ring, 0, (frames - first) * 2);
+        Volatile.Write(ref _written, w + frames);
     }
 
     // ---- audio thread ----
