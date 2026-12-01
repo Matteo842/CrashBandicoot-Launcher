@@ -88,7 +88,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
     string _status = "";
     string _statusKind = "";
     string _discPath = "";
-    string _version = "v2.8";
+    string _version = "v2.9";
     bool _disposed;
     readonly LauncherGamepad _pad = new();
 
