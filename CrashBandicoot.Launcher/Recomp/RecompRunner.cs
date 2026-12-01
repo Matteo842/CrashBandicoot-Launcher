@@ -77,6 +77,7 @@ public static class RecompRunner
         var mainCs = Path.Combine(resolvedOut, "main.cs");
         var patch = postPassPatchPath ?? FindPatchPath();
         PostPassApplier.Apply(mainCs, patch, geomDelta);
+        HookGatePass.Apply(mainCs);
 
         progress?.Report("Recompilation finished.");
     }

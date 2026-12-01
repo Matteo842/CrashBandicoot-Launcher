@@ -64,6 +64,7 @@
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\GameCompiler.cs" Link="Shared\GameCompiler.cs" />
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\GameLoader.cs" Link="Shared\GameLoader.cs" />
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\PostPassApplier.cs" Link="Shared\PostPassApplier.cs" />
+    <Compile Include="..\CrashBandicoot.Launcher\Recomp\HookGatePass.cs" Link="Shared\HookGatePass.cs" />
     <Compile Include="..\CrashBandicoot.Launcher\Recomp\RecompRunner.cs" Link="Shared\RecompRunner.cs" />
   </ItemGroup>
 

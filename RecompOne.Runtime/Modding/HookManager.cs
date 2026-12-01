@@ -1,5 +1,4 @@
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using RecompOne.Runtime.Context;
 using RecompOne.Runtime.Memory;
 
@@ -7,13 +6,13 @@ namespace RecompOne.Runtime.Modding;
 
 public static class HookManager
 {
-    sealed class FunctionHooks
+    internal sealed class FunctionHooks
     {
         public readonly List<Func<CpuContext, IMemory, bool>> Pres = [];
         public readonly List<Action<CpuContext, IMemory>> Posts = [];
         public Action<Action<CpuContext, IMemory>, CpuContext, IMemory>? Replace;
         public ModInfo? ReplaceOwner;
-        public Hook? Hook;
+        public bool Installed;
     }
 
     static readonly Dictionary<MethodInfo, FunctionHooks> _hooks = [];
@@ -85,33 +84,32 @@ public static class HookManager
     public static void AddPost(MethodInfo target, Action<CpuContext, IMemory> post) =>
         Get(target).Posts.Add(post);
 
+    /// <summary>
+    /// Point each hooked function's generated <c>__hook_&lt;name&gt;</c> field at a
+    /// <see cref="GuestHook"/>. Works for direct jals and Dispatcher.Call alike,
+    /// on every platform (no detours). Game DLLs older than pipeline 11 have no
+    /// fields: the hooks are reported and skipped.
+    /// </summary>
     public static void Commit()
     {
         foreach (var (target, hooks) in _hooks)
         {
-            if (hooks.Hook != null) continue;
-            var state = hooks;
-            hooks.Hook = new Hook(target,
-                (Action<Action<CpuContext, IMemory>, CpuContext, IMemory>)((orig, c, m) => Invoke(state, orig, c, m)));
+            if (hooks.Installed) continue;
+            hooks.Installed = true;
+            if (hooks.Pres.Count == 0 && hooks.Posts.Count == 0 && hooks.Replace == null) continue;
+
+            var field = target.DeclaringType?.GetField("__hook_" + target.Name,
+                BindingFlags.Public | BindingFlags.Static);
+            if (field == null || field.FieldType != typeof(GuestHook))
+            {
+                Console.Error.WriteLine($"[Mods] cannot hook {target.Name}: no hook gate in the game build (rebuild the game)");
+                continue;
+            }
+            field.SetValue(null, new GuestHook(hooks, target.CreateDelegate<Action<CpuContext, IMemory>>()));
         }
     }
 
-    /// <summary>
-    /// Wrap a dispatcher-table delegate so queued pre/post hooks run without MonoMod.
-    /// Direct recompiler calls to the MethodInfo are not intercepted.
-    /// </summary>
-    public static Action<CpuContext, IMemory> WrapIfHooked(Action<CpuContext, IMemory> orig)
-    {
-        if (!_hooks.TryGetValue(orig.Method, out var hooks))
-            return orig;
-        if (hooks.Pres.Count == 0 && hooks.Posts.Count == 0 && hooks.Replace == null)
-            return orig;
-        var captured = orig;
-        var state = hooks;
-        return (c, m) => Invoke(state, captured, c, m);
-    }
-
-    static void Invoke(FunctionHooks hooks, Action<CpuContext, IMemory> orig, CpuContext c, IMemory m)
+    internal static void Invoke(FunctionHooks hooks, Action<CpuContext, IMemory> orig, CpuContext c, IMemory m)
     {
         bool skip = false;
         for (int i = 0; i < hooks.Pres.Count; i++)

@@ -159,9 +159,6 @@ public static class ModLoader
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[Mods] hook install failed: {ex.GetType().Name}: {ex.Message}");
-            Console.Error.WriteLine("[Mods] wrapping Dispatcher.Call; GpuUpdate unlock uses host present");
-            Dispatcher.FunctionWrapper = HookManager.WrapIfHooked;
-            Dispatcher.RefreshFunctionMap();
         }
     }
 

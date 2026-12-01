@@ -26,7 +26,7 @@ public static class GameStore
 {
     // recomplauncher.json prepare.done names ReadyMarkerPath ("game/ready-p<this>"):
     // tools/release_hashes.py pack refuses a release where the two disagree.
-    public const string PipelineVersion = "10";
+    public const string PipelineVersion = "11";
 
     public static string RootDir => AppPaths.GameDir;
 

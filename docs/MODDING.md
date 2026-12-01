@@ -115,6 +115,8 @@ static void GameLoopHook(/* … */) { }
 
 **Order:** all Pre hooks → Replace or original → all Post hooks.
 
+**How hooks are installed:** no runtime detours. When the game is built from the disc, every recompiled function gets a hook gate as its first statement (`if (__hook_F != null && __hook_F.Enter(c, m)) return;`). At load, the mod loader fills the gate of each hooked function. This catches direct calls and `Dispatcher.Call` the same way, on Windows, Linux, macOS and Android, including the single-file release builds. Functions without hooks pay one null check. Game builds made before pipeline 11 have no gates; the launcher rebuilds them automatically.
+
 ## `IMod` lifecycle
 
 ```csharp

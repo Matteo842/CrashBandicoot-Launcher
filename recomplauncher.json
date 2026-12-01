@@ -18,7 +18,7 @@
     "program": ["CrashBandicoot.exe", "CrashBandicoot-arm64.exe", "CrashBandicoot-Linux", "CrashBandicoot-Linux-arm64"],
     "args": ["--prepare", "{input:game}"],
     "label": "Building the game from your disc",
-    "done": ["{install}/game/ready-p10"]
+    "done": ["{install}/game/ready-p11"]
   },
   "start": {
     "program": ["CrashBandicoot.exe", "CrashBandicoot-arm64.exe", "CrashBandicoot-Linux", "CrashBandicoot-Linux-arm64"],
