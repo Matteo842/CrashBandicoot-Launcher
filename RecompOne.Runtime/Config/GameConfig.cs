@@ -77,6 +77,15 @@ public class GameConfig
     /// <summary>Enabled mod ids when <see cref="ModsConfigured"/> is true. Empty = load none.</summary>
     public List<string> ActiveMods { get; set; } = [];
 
+    /// <summary>Show the online mod store in the launchers (index metadata only).</summary>
+    public bool StoreEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Store index URL (https, loopback http, file:// or a local path). Empty = the
+    /// project's <c>store/index.json</c> on GitHub main.
+    /// </summary>
+    public string StoreIndexUrl { get; set; } = "";
+
     /// <summary>
     /// When true, log unknown VRAM Load / SPU DMA uploads once per fingerprint
     /// so catalogs can be filled without a GUI tool yet.
