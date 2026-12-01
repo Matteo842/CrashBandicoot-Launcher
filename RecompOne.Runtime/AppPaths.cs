@@ -105,15 +105,30 @@ public static class AppPaths
     /// </summary>
     static void SeedExampleMods()
     {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // AppContext.BaseDirectory: the single-file release extracts its bundled
+        // examples/mods there (the release archives ship only the exe, #131), so
+        // it wins over a stale Root/examples. Root/examples: Android, old layouts.
+        foreach (var baseDir in new[] { AppContext.BaseDirectory, Root })
+        {
+            var examples = Path.GetFullPath(Path.Combine(baseDir, "examples", "mods"));
+            if (seen.Add(examples))
+                SeedExampleMods(examples, handled);
+        }
+    }
+
+    static void SeedExampleMods(string examples, HashSet<string> handled)
+    {
         try
         {
-            var examples = Path.Combine(Root, "examples", "mods");
             if (!Directory.Exists(examples)) return;
 
             foreach (var dir in Directory.EnumerateDirectories(examples))
             {
                 var name = Path.GetFileName(dir);
                 if (string.IsNullOrEmpty(name) || name.StartsWith('.')) continue;
+                if (!handled.Add(name)) continue;
                 var dest = Path.Combine(ModsDir, name);
                 if (File.Exists(dest + ".zip")) continue;
 
@@ -132,6 +147,7 @@ public static class AppPaths
 
             foreach (var zip in Directory.EnumerateFiles(examples, "*.zip"))
             {
+                if (!handled.Add(Path.GetFileNameWithoutExtension(zip))) continue;
                 var dest = Path.Combine(ModsDir, Path.GetFileName(zip));
                 if (File.Exists(dest)) continue;
                 var folderSibling = Path.Combine(ModsDir, Path.GetFileNameWithoutExtension(zip));
