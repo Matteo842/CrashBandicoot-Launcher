@@ -849,6 +849,7 @@ internal static partial class HostWindow
         Hle.GpuHle.Dejitter = ConfigManager.View.Dejitter;
         Hle.GpuHle.PresentNearest = ConfigManager.View.PresentNearest;
         Hle.GpuHle.CrtFilter = ConfigManager.View.CrtFilter;
+        Hle.GpuHle.CrtCurvature = ConfigManager.View.CrtCurvature;
         ApplyWidescreen(ConfigManager.View.Widescreen);
         ApplyVSync(ConfigManager.View.VSync);
 

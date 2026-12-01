@@ -93,6 +93,9 @@ public static class GpuHle
     /// <summary>MattiasCRT output filter (<see cref="GlCrt"/>), applied after presentation.</summary>
     public static bool CrtFilter { get; set; }
 
+    /// <summary>Curved screen for the CRT filter; off draws it flat.</summary>
+    public static bool CrtCurvature { get; set; } = true;
+
     /// <summary>Prefer whole-scanline scaling without introducing extra letterboxing.</summary>
     public static bool IntegerScale { get; set; }
 

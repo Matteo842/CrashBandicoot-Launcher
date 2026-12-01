@@ -90,6 +90,7 @@ internal sealed class GlCrt
         uniform vec2 uResolution;
         uniform float uTime;
         uniform float uLines;
+        uniform float uCurve;
         out vec4 oColor;
 
         vec3 fetch(sampler2D s, vec2 tc) {
@@ -127,7 +128,7 @@ internal sealed class GlCrt
 
         void main() {
             /* Curve */
-            vec2 curved_uv = mix(curve(vUv), vUv, 0.4);
+            vec2 curved_uv = uCurve > 0.5 ? mix(curve(vUv), vUv, 0.4) : vUv;
             vec2 scuv = curved_uv;
 
             /* Main color, Bleed */
@@ -195,7 +196,7 @@ internal sealed class GlCrt
     readonly uint _quadVao;
     readonly bool _gles;
     uint _progDown, _progBlur, _progCrt;
-    int _uDownSpan, _uBlurDir, _uBlurMode, _uBlurK, _uCrtFlip, _uCrtRes, _uCrtTime, _uCrtLines;
+    int _uDownSpan, _uBlurDir, _uBlurMode, _uBlurK, _uCrtFlip, _uCrtRes, _uCrtTime, _uCrtLines, _uCrtCurve;
     readonly uint[] _tex = new uint[5];
     readonly uint[] _fbo = new uint[5];
     int _lowW, _lowH, _lines = 240, _state = StateA;
@@ -228,6 +229,7 @@ internal sealed class GlCrt
         _uCrtRes = _gl.GetUniformLocation(_progCrt, "uResolution");
         _uCrtTime = _gl.GetUniformLocation(_progCrt, "uTime");
         _uCrtLines = _gl.GetUniformLocation(_progCrt, "uLines");
+        _uCrtCurve = _gl.GetUniformLocation(_progCrt, "uCurve");
         _gl.UseProgram(_progCrt);
         _gl.Uniform1(_gl.GetUniformLocation(_progCrt, "uFrame"), 0);
         _gl.Uniform1(_gl.GetUniformLocation(_progCrt, "uState"), 1);
@@ -318,6 +320,7 @@ internal sealed class GlCrt
         // crtemu runs its clock at 1.5x; wrap hourly to keep float precision.
         _gl.Uniform1(_uCrtTime, (float)(1.5 * (now % 3600.0)));
         _gl.Uniform1(_uCrtLines, (float)_lines);
+        _gl.Uniform1(_uCrtCurve, GpuHle.CrtCurvature ? 1f : 0f);
         _gl.ActiveTexture(TextureUnit.Texture2);
         _gl.BindTexture(TextureTarget.Texture2D, _tex[Ghost]);
         _gl.ActiveTexture(TextureUnit.Texture1);

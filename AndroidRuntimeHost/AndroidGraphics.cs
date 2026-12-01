@@ -65,6 +65,7 @@ static class AndroidGraphics
         GpuHle.Dejitter = view.Dejitter;
         GpuHle.PresentNearest = view.PresentNearest;
         GpuHle.CrtFilter = view.CrtFilter;
+        GpuHle.CrtCurvature = view.CrtCurvature;
         GpuHle.IntegerScale = view.IntegerScale;
         GpuHle.NativeResolution = view.InternalResolution <= 1;
         ApplyFramePacing(reset: false);

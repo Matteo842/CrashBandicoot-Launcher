@@ -220,6 +220,16 @@ public class ViewConfig
         set => SetBool("CrtFilter", value);
     }
 
+    /// <summary>
+    /// Curved screen for the MattiasCRT filter (#131). On by default; off keeps the
+    /// CRT look on a flat, uncropped picture.
+    /// </summary>
+    public bool CrtCurvature
+    {
+        get => GetBool("CrtCurvature", true);
+        set => SetBool("CrtCurvature", value);
+    }
+
     public const int GraphicsApiAuto = 0;
     public const int GraphicsApiGl33 = 1;
     public const int GraphicsApiGles = 2;

@@ -22,7 +22,7 @@ internal sealed unsafe class VkCrt : IDisposable
     {
         public float Vec0X, Vec0Y, ResX, ResY, K;
         public int Mode;
-        public float Time, Lines, FlipY, Pad0;
+        public float Time, Lines, FlipY, Curve;
     }
 
     readonly VkBackend _be;
@@ -197,6 +197,7 @@ internal sealed unsafe class VkCrt : IDisposable
             Time = (float)(1.5 * (now % 3600.0)),
             Lines = _lines,
             FlipY = 1f,
+            Curve = GpuHle.CrtCurvature ? 1f : 0f,
         };
         Draw(_crtPipe, _be.TexturePass, _outFbo, width, height, frame, _tex[_state]!, _tex[Ghost]!, crt);
         _out!.Layout = ImageLayout.ShaderReadOnlyOptimal;

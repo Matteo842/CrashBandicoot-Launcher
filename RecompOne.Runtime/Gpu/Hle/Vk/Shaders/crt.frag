@@ -17,7 +17,7 @@ layout(push_constant) uniform Crt {
     float time;
     float lines;
     float flipY;
-    float pad0;
+    float curve;
 } pc;
 
 #define uResolution pc.resolution
@@ -59,7 +59,7 @@ float rand(vec2 co) {
 
 void main() {
     /* Curve */
-    vec2 curved_uv = mix(curve(vUv), vUv, 0.4);
+    vec2 curved_uv = pc.curve > 0.5 ? mix(curve(vUv), vUv, 0.4) : vUv;
     vec2 scuv = curved_uv;
 
     /* Main color, Bleed */

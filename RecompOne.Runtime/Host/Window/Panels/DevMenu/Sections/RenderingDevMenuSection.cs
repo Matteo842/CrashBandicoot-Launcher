@@ -110,6 +110,17 @@ internal sealed class RenderingDevMenuSection : IDevMenuSection
         }
         ImGuiEx.TextDisabled("Curved CRT TV look");
 
+        ImGui.BeginDisabled(!crt);
+        bool curve = ConfigManager.View.CrtCurvature;
+        if (ImGui.Checkbox("CRT screen curvature", ref curve))
+        {
+            ConfigManager.View.CrtCurvature = curve;
+            Hle.GpuHle.CrtCurvature = curve;
+            ConfigManager.SaveView(PanelManager.Panels);
+        }
+        ImGuiEx.TextDisabled("Off: flat CRT picture");
+        ImGui.EndDisabled();
+
         bool vsync = ConfigManager.View.VSync;
         if (ImGui.Checkbox("VSync", ref vsync))
         {

@@ -122,6 +122,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
     ThemeCheck? _hiResDither;
     ThemeCheck? _dejitter;
     ThemeCheck? _crtFilter;
+    ThemeCheck? _crtCurvature;
     ThemeCheck? _autoTune;
     ThemeCheck? _saveLives;
     ThemeCheck? _analogMovement;
@@ -358,6 +359,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
             _hiResDither.Checked = sd.ValueKind == JsonValueKind.False;
         SetCheck(_dejitter, state, "dejitter");
         SetCheck(_crtFilter, state, "crtFilter");
+        SetCheck(_crtCurvature, state, "crtCurvature");
         SetCheck(_autoTune, state, "autoTune");
         SetCheck(_saveLives, state, "saveLives");
         SetCheck(_analogMovement, state, "analogMovement");
@@ -1849,6 +1851,12 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         y += 52;
         AddHint("Curved CRT TV look by Mattias Gustavsson: scanlines, glow, and a shadow mask.");
 
+        _crtCurvature = MakeCheck("CRT screen curvature");
+        _crtCurvature.Location = new Point(12, y);
+        page.Controls.Add(_crtCurvature);
+        y += 52;
+        AddHint("Off: the CRT filter draws a flat picture, same scanlines and glow.");
+
         _autoTune = MakeCheck("Automatic graphics setup");
         _autoTune.Location = new Point(12, y);
         page.Controls.Add(_autoTune);
@@ -2002,6 +2010,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
                 scaledDither = !(_hiResDither?.Checked ?? false),
                 dejitter = _dejitter?.Checked ?? false,
                 crtFilter = _crtFilter?.Checked ?? false,
+                crtCurvature = _crtCurvature?.Checked ?? true,
                 autoTune = _autoTune?.Checked ?? true,
                 graphicsApi = _renderer?.SelectedItem is Kv gaKv ? gaKv.Value : 0,
                 saveLives = _saveLives?.Checked ?? true,

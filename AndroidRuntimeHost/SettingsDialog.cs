@@ -108,6 +108,11 @@ static class SettingsDialog
             "Curved CRT TV look by Mattias Gustavsson: scanlines, glow, and a shadow mask.",
             bodyFont));
 
+        var crtCurvature = AddSwitch(activity, card, "CRT screen curvature", view.CrtCurvature, bodyBold);
+        card.AddView(Hint(activity,
+            "Off: the CRT filter draws a flat picture, same scanlines and glow.",
+            bodyFont));
+
         var saveLives = AddSwitch(activity, card, "Save lives to memory card", view.SaveLives, bodyBold);
         card.AddView(Hint(activity,
             "Load Game restores the lives you had when you saved, like Crash 2 and 3. Off: every load starts with 4 lives, as in the original.",
@@ -239,6 +244,7 @@ static class SettingsDialog
             view.ScaledDither = !hiResDither.Checked;
             view.Dejitter = dejitter.Checked;
             view.CrtFilter = crtFilter.Checked;
+            view.CrtCurvature = crtCurvature.Checked;
             view.VulkanRenderer = vulkanRenderer.Checked;
             view.AutoTune = autoTune.Checked;
             view.SaveLives = saveLives.Checked;

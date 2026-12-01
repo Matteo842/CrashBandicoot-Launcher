@@ -76,6 +76,17 @@ internal sealed class DisplaySettingsSection : ISettingsSection
         }
         ImGui.TextDisabled("Curved CRT TV look by Mattias Gustavsson");
 
+        ImGui.BeginDisabled(!crt);
+        bool curve = ConfigManager.View.CrtCurvature;
+        if (ImGui.Checkbox("CRT screen curvature", ref curve))
+        {
+            ConfigManager.View.CrtCurvature = curve;
+            Hle.GpuHle.CrtCurvature = curve;
+            ConfigManager.SaveView(PanelManager.Panels);
+        }
+        ImGui.TextDisabled("Off: flat picture, same scanlines and glow");
+        ImGui.EndDisabled();
+
         bool classicBoxes = ConfigManager.View.ClassicBoxCounter;
         if (ImGui.Checkbox("Classic box counter", ref classicBoxes))
         {

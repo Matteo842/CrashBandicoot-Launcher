@@ -419,6 +419,11 @@ sealed partial class DevMenuOverlay : FrameLayout
             view.CrtFilter = value;
             AndroidGraphics.ApplyLive();
         }, "Curved CRT TV look by Mattias Gustavsson.");
+        Toggle("CRT screen curvature", view.CrtCurvature, value =>
+        {
+            view.CrtCurvature = value;
+            AndroidGraphics.ApplyLive();
+        }, "Off: flat CRT picture, same scanlines and glow.");
         Toggle("VSync", view.VSync, value =>
         {
             view.VSync = value;
