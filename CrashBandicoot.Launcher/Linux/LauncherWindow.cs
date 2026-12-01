@@ -149,9 +149,13 @@ sealed partial class LauncherWindow : Window
         {
             // An open dropdown handles its own arrows, Enter and Escape.
             if (OpenCombo() != null) return;
+            // Store search box: caret keys and space edit the text.
+            if (FocusedNav() is TextBox && e.Key is Key.Left or Key.Right or Key.Space or Key.Home or Key.End)
+                return;
             switch (e.Key)
             {
                 case Key.Escape:
+                    if (_sheetBack?.Invoke() == true) break;
                     CloseSheet();
                     break;
                 case Key.Up:
@@ -252,6 +256,7 @@ sealed partial class LauncherWindow : Window
 
         if (action.HasFlag(LauncherPadAction.Cancel))
         {
+            if (_sheetBack?.Invoke() == true) return;
             CloseSheet();
             return;
         }
@@ -341,6 +346,10 @@ sealed partial class LauncherWindow : Window
             case ComboBox combo:
                 combo.IsDropDownOpen = !combo.IsDropDownOpen;
                 break;
+            case TextBox:
+                // Store search: Enter / Cross leaves the box for the list.
+                MoveSheetFocus(1);
+                break;
         }
     }
 
@@ -380,6 +389,7 @@ sealed partial class LauncherWindow : Window
     void OpenSheet(Control card, IEnumerable<Control> nav, Control? initialFocus = null)
     {
         KeyCaptureBox.CancelActive();
+        _sheetBack = null;
         _sheetHost.Children.Clear();
         _sheetHost.Children.Add(card);
         _sheetCard = card;
@@ -402,6 +412,7 @@ sealed partial class LauncherWindow : Window
     void CloseSheet()
     {
         KeyCaptureBox.CancelActive();
+        _sheetBack = null;
         _sheetHost.Children.Clear();
         _sheetHost.IsVisible = false;
         _sheetCard = null;

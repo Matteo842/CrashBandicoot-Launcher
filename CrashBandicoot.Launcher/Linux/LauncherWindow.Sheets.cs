@@ -7,6 +7,7 @@ using RecompOne.Runtime;
 using RecompOne.Runtime.Config;
 using RecompOne.Runtime.Host.Cheats;
 using RecompOne.Runtime.Modding;
+using RecompOne.Runtime.Modding.StoreFront;
 using static CrashBandicoot.Launcher.Linux.LinuxTheme;
 
 namespace CrashBandicoot.Launcher.Linux;
@@ -507,14 +508,11 @@ sealed partial class LauncherWindow
 
     sealed record ModEntry(string Id, string Name, string Version, string Author, string Category);
 
-    void ShowMods()
+    List<ModEntry> DiscoverModEntries()
     {
-        var game = ConfigManager.Game;
-        var active = new HashSet<string>(game.ActiveMods ?? [], StringComparer.OrdinalIgnoreCase);
-        List<ModEntry> entries;
         try
         {
-            entries = ModLoader.DiscoverInfos()
+            return ModLoader.DiscoverInfos()
                 .Where(m => !string.IsNullOrWhiteSpace(m.Id))
                 .Select(m => new ModEntry(m.Id, string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name, m.Version,
                     m.Author, m.ResolvedCategory))
@@ -523,21 +521,22 @@ sealed partial class LauncherWindow
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[Launcher] mod discovery failed: {ex.Message}");
-            entries = [];
+            return [];
         }
-        // Same rule as the runtime: until Mods is saved once, nothing is enabled.
-        var enabled = entries.ToDictionary(e => e.Id, e => game.ModsConfigured && active.Contains(e.Id),
-            StringComparer.OrdinalIgnoreCase);
+    }
 
-        var groups = entries
-            .GroupBy(e => e.Category, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => CategoryRank(g.Key.ToLowerInvariant()))
-            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (Key: g.Key.ToLowerInvariant(),
-                Title: CategoryTitle(g.Key.ToLowerInvariant()),
-                Entries: g.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()))
-            .ToList();
-        var expanded = groups.ToDictionary(g => g.Key, g => g.Key != "stub" || _modsStubExpanded);
+    void ShowMods()
+    {
+        var game = ConfigManager.Game;
+        var active = new HashSet<string>(game.ActiveMods ?? [], StringComparer.OrdinalIgnoreCase);
+        // Same rule as the runtime: until Mods is saved once, nothing is enabled.
+        var enabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var expanded = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        // 3.0 (#131): Installed | Store tabs; no tabs at all when the store is turned off.
+        var storeOn = RecompOne.Runtime.Modding.Store.ModStore.StoreEnabled;
+        var tabs = storeOn ? new SheetTabs(["Installed", "Store"], Math.Clamp(_modsTab, 0, 1)) : null;
+        StorePage? store = null;
 
         var list = new StackPanel { Margin = new Thickness(0, 0, 14, 8) };
         var scroll = new ScrollViewer
@@ -563,15 +562,49 @@ sealed partial class LauncherWindow
 
         var listNav = new List<Control>();
 
+        List<Control> AllNav()
+        {
+            var nav = new List<Control>();
+            if (tabs != null) nav.Add(tabs);
+            nav.AddRange(listNav);
+            if (store != null) nav.AddRange(store.Nav);
+            nav.AddRange([openBtn, save, back]);
+            return nav;
+        }
+
+        void UpdateNav()
+        {
+            if (_sheetHost.IsVisible) SetNav(AllNav());
+        }
+
         void Rebuild(string? focusGroup)
         {
+            // Re-read each time: a store install or "Enable now" changes the folder and settings.
+            var entries = DiscoverModEntries();
+            active = new HashSet<string>(game.ActiveMods ?? [], StringComparer.OrdinalIgnoreCase);
+            foreach (var e in entries)
+                if (!enabled.ContainsKey(e.Id))
+                    enabled[e.Id] = game.ModsConfigured && active.Contains(e.Id);
+            var groups = entries
+                .GroupBy(e => e.Category, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => CategoryRank(g.Key.ToLowerInvariant()))
+                .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Key: g.Key.ToLowerInvariant(),
+                    Title: CategoryTitle(g.Key.ToLowerInvariant()),
+                    Entries: g.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList()))
+                .ToList();
+            foreach (var g in groups)
+                expanded.TryAdd(g.Key, g.Key != "stub" || _modsStubExpanded);
+
             list.Children.Clear();
             listNav.Clear();
             Control? focus = null;
             if (groups.Count == 0)
             {
                 list.Children.Add(WithMargin(
-                    BodyText("(no mods found — open the folder and add a mod.json package)", 16, 160),
+                    BodyText(storeOn
+                        ? "(no mods found — get one from the Store tab, or open the folder and add a mod.json package)"
+                        : "(no mods found — open the folder and add a mod.json package)", 16, 160),
                     new Thickness(10, 12, 10, 0)));
             }
 
@@ -605,6 +638,31 @@ sealed partial class LauncherWindow
                     var id = mod.Id;
                     check.CheckedChanged += (_, _) => enabled[id] = check.Checked;
                     listNav.Add(check);
+
+                    // 3.0: where the mod came from, plus Update when the store has a newer version.
+                    var source = StoreUi.SourceOf(mod.Id, mod.Author);
+                    var right = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 10,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, 12, 14, 0),
+                    };
+                    if (store != null && StoreUi.HasUpdate(mod.Id))
+                    {
+                        var upd = new ThemeButton("Update", primary: true, width: 96) { Height = 30, Margin = new Thickness(0, -4, 0, 0) };
+                        upd.Click += (_, _) =>
+                        {
+                            tabs!.SelectedIndex = 1;
+                            store.OpenById(id);
+                        };
+                        right.Children.Add(upd);
+                        listNav.Add(upd);
+                    }
+                    right.Children.Add(Badge(StoreUi.SourceLabel(source).ToUpperInvariant(),
+                        source == ModSource.Store ? Color.FromRgb(40, 70, 90) : Color.FromRgb(52, 40, 30)));
+
                     list.Children.Add(new Border
                     {
                         Background = Brush(Color.FromRgb(28, 18, 14)),
@@ -616,7 +674,7 @@ sealed partial class LauncherWindow
                         {
                             Children =
                             {
-                                WithMargin(check, new Thickness(16, 6, 16, 0)),
+                                WithMargin(check, new Thickness(16, 6, 230, 0)),
                                 WithMargin(new TextBlock
                                 {
                                     Text = mod.Id,
@@ -624,6 +682,7 @@ sealed partial class LauncherWindow
                                     Foreground = Brush(130, Sand),
                                     TextTrimming = TextTrimming.CharacterEllipsis,
                                 }, new Thickness(50, 38, 16, 0)),
+                                right,
                             },
                         },
                     });
@@ -632,20 +691,28 @@ sealed partial class LauncherWindow
                 list.Children[^1].Margin = new Thickness(0, 0, 0, 32);
             }
 
-            SetNav(listNav.Concat([openBtn, save, back]));
+            UpdateNav();
             if (focus != null) FocusNav(focus);
         }
-
-        Rebuild(null);
 
         var dock = new DockPanel();
         var title = SheetTitle("Mods");
         DockPanel.SetDock(title, Dock.Top);
         dock.Children.Add(title);
+        if (tabs != null)
+        {
+            tabs.Margin = new Thickness(28, -6, 28, 12);
+            tabs.Width = 420;
+            tabs.HorizontalAlignment = HorizontalAlignment.Left;
+            DockPanel.SetDock(tabs, Dock.Top);
+            dock.Children.Add(tabs);
+        }
         var hint = Hint("Drop mods into the mods folder next to the program. Enable/disable here; restart the game to apply hooks. Asset packs can hot-reload in-game.", 14);
         hint.Margin = new Thickness(36, 0, 36, 14);
+        var installedPage = new DockPanel();
         DockPanel.SetDock(hint, Dock.Top);
-        dock.Children.Add(hint);
+        installedPage.Children.Add(hint);
+        installedPage.Children.Add(scroll);
         var footer = new DockPanel
         {
             Margin = new Thickness(36, 14, 36, 22),
@@ -655,13 +722,37 @@ sealed partial class LauncherWindow
         footer.Children[1].HorizontalAlignment = HorizontalAlignment.Right;
         DockPanel.SetDock(footer, Dock.Bottom);
         dock.Children.Add(footer);
-        dock.Children.Add(scroll);
+        var body = new Panel { Children = { installedPage } };
+        dock.Children.Add(body);
+
+        if (storeOn)
+        {
+            store = new StorePage(this, UpdateNav, () => Rebuild(null));
+            body.Children.Add(store.Root);
+        }
+
+        void ShowModsTab(int index)
+        {
+            var onStore = index == 1 && store != null;
+            installedPage.IsVisible = openBtn.IsVisible = save.IsVisible = !onStore;
+            if (store != null) store.Root.IsVisible = onStore;
+            _modsTab = index;
+            if (onStore) _ = store!.LoadAsync(refresh: false);
+        }
+
+        if (tabs != null)
+            tabs.SelectedIndexChanged += (_, _) => ShowModsTab(tabs.SelectedIndex);
+        ShowModsTab(tabs?.SelectedIndex ?? 0);
+        Rebuild(null);
 
         var card = MakeCard(double.NaN, dock);
         card.HorizontalAlignment = HorizontalAlignment.Stretch;
         card.VerticalAlignment = VerticalAlignment.Stretch;
         card.Margin = new Thickness(10);
-        OpenSheet(card, listNav.Concat([openBtn, save, back]).ToList());
+        OpenSheet(card, AllNav());
+        _sheetBack = () => store is { Root.IsVisible: true } && store.Back();
+        // Update badges on Installed: one quiet list fetch (cached by the backend).
+        if (store != null) _ = store.LoadAsync(refresh: false);
     }
 
     static int CategoryRank(string key) => key switch

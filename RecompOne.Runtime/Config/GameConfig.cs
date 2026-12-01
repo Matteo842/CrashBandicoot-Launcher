@@ -77,6 +77,9 @@ public class GameConfig
     /// <summary>Enabled mod ids when <see cref="ModsConfigured"/> is true. Empty = load none.</summary>
     public List<string> ActiveMods { get; set; } = [];
 
+    /// <summary>True once the user accepted the one-time mod store notice (shown before the first install).</summary>
+    public bool ModStoreNoticeAccepted { get; set; }
+
     /// <summary>
     /// When true, log unknown VRAM Load / SPU DMA uploads once per fingerprint
     /// so catalogs can be filled without a GUI tool yet.

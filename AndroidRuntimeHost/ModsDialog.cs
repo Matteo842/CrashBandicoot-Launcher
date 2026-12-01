@@ -5,11 +5,12 @@ using Android.Views;
 using Android.Widget;
 using RecompOne.Runtime.Config;
 using RecompOne.Runtime.Modding;
+using RecompOne.Runtime.Modding.StoreFront;
 
 namespace CrashBandicoot.AndroidRuntime;
 
 /// <summary>Android counterpart of the desktop launcher Mods sheet.</summary>
-static class ModsDialog
+static partial class ModsDialog
 {
     static readonly Color Night = Color.Rgb(6, 16, 24);
     static readonly Color Card = Color.Rgb(11, 35, 27);
@@ -31,7 +32,7 @@ static class ModsDialog
         ReloadIfOpen();
     }
 
-    sealed class Controller
+    sealed partial class Controller
     {
         readonly Activity _activity;
         readonly Action _importRequested;
@@ -44,6 +45,13 @@ static class ModsDialog
         readonly Dictionary<string, bool> _expanded = new(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> _imported = new(StringComparer.OrdinalIgnoreCase);
         bool _stubsOpened;
+        bool _storeShown;
+        View? _installedPage;
+        View? _storePage;
+        Button? _tabInstalled;
+        Button? _tabStore;
+        Button? _importBtn;
+        Button? _saveBtn;
 
         public Controller(Activity activity, Action importRequested)
         {
@@ -66,11 +74,28 @@ static class ModsDialog
             root.Background = RoundedBackground(Card, Color.Argb(170, 255, 176, 32), Dp(1), Dp(3));
 
             root.AddView(Text("MODS", 19, Wumpa, _displayFont));
+
+            // 3.0 (#131): Installed | Store tabs; no tabs when the store is turned off.
+            var storeOn = RecompOne.Runtime.Modding.Store.ModStore.StoreEnabled;
+            if (storeOn)
+            {
+                var tabRow = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
+                _tabInstalled = Button("INSTALLED", primary: true);
+                _tabStore = Button("STORE", primary: false);
+                _tabInstalled.Click += (_, _) => ShowTab(store: false);
+                _tabStore.Click += (_, _) => ShowTab(store: true);
+                tabRow.AddView(_tabInstalled, new LinearLayout.LayoutParams(Dp(130), Dp(34)) { RightMargin = Dp(8) });
+                tabRow.AddView(_tabStore, new LinearLayout.LayoutParams(Dp(130), Dp(34)));
+                root.AddView(tabRow, Margin(top: 6, bottom: 2));
+            }
+
+            var installedPage = new LinearLayout(_activity) { Orientation = Orientation.Vertical };
+            _installedPage = installedPage;
             var hint = Text(
                 "Import a .zip with mod.json at the root. Enable packs here; C# hooks apply on the next game start. Asset packs can hot-reload in-game.",
                 10.5f, Muted, _bodyFont);
             hint.SetLineSpacing(0, 1.08f);
-            root.AddView(hint, Margin(top: 5, bottom: 8));
+            installedPage.AddView(hint, Margin(top: 5, bottom: 8));
 
             var scroll = new ScrollView(_activity)
             {
@@ -78,13 +103,24 @@ static class ModsDialog
                 VerticalScrollBarEnabled = true,
             };
             scroll.AddView(_list);
-            root.AddView(scroll, new LinearLayout.LayoutParams(
+            installedPage.AddView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent, 0, 1f));
+            root.AddView(installedPage, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, 0, 1f));
+            if (storeOn)
+            {
+                _storePage = BuildStorePage();
+                _storePage.Visibility = ViewStates.Gone;
+                root.AddView(_storePage, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MatchParent, 0, 1f) { TopMargin = Dp(8) });
+            }
 
             var actions = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
             actions.SetGravity(GravityFlags.Center);
             var import = Button("IMPORT ZIP", primary: false);
             var save = Button("SAVE", primary: true);
+            _importBtn = import;
+            _saveBtn = save;
             var back = Button("BACK", primary: false);
             actions.AddView(import, Weighted());
             actions.AddView(save, Weighted());
@@ -114,16 +150,38 @@ static class ModsDialog
             _dialog.DismissEvent += (_, _) =>
             {
                 if (ReferenceEquals(_open, this)) _open = null;
+                _dismissed = true;
                 _dialog.Dispose();
             };
             _open = this;
-            AndroidGamepad.BindDialog(_dialog);
+            AndroidGamepad.BindDialog(_dialog, StoreBack);
             _dialog.Show();
             ConfigureWindow(_dialog, _activity, 0.78f,
                 (int)((_activity.Resources?.DisplayMetrics?.HeightPixels ?? 900) * 0.89f), 0.78f);
         }
 
         public void Reload() => _activity.RunOnUiThread(RebuildList);
+
+        void ShowTab(bool store)
+        {
+            if (_storePage == null) return;
+            _storeShown = store;
+            if (_installedPage != null) _installedPage.Visibility = store ? ViewStates.Gone : ViewStates.Visible;
+            _storePage.Visibility = store ? ViewStates.Visible : ViewStates.Gone;
+            if (_importBtn != null) _importBtn.Visibility = store ? ViewStates.Gone : ViewStates.Visible;
+            if (_saveBtn != null) _saveBtn.Visibility = store ? ViewStates.Gone : ViewStates.Visible;
+            StyleTab(_tabInstalled, !store);
+            StyleTab(_tabStore, store);
+            if (store) LoadStore(refresh: false);
+        }
+
+        void StyleTab(Button? tab, bool selected)
+        {
+            if (tab == null) return;
+            tab.SetTextColor(selected ? Night : Sand);
+            tab.Background = RoundedBackground(selected ? Wumpa : Color.Rgb(31, 19, 13),
+                Color.Argb(210, 255, 176, 32), Dp(1), Dp(2));
+        }
 
         public void MarkImported(string id)
         {
@@ -245,7 +303,11 @@ static class ModsDialog
                     ask.SetMessage($"Remove {mod.Name}?");
                     ask.SetPositiveButton("Remove", (_, _) =>
                     {
-                        AndroidMods.Remove(mod);
+                        // Store installs go through the store so its receipt goes too.
+                        if (StoreUi.SourceOf(mod.Id, mod.Author) == ModSource.Store)
+                            RecompOne.Runtime.Modding.Store.ModStore.Uninstall(mod.Id);
+                        else
+                            AndroidMods.Remove(mod);
                         _enabled.Remove(mod.Id);
                         RebuildList();
                     });
@@ -257,6 +319,24 @@ static class ModsDialog
                     LeftMargin = Dp(6),
                 });
             }
+
+            // 3.0: where the mod came from, plus UPDATE when the store has a newer version.
+            if (_storePage != null && StoreUi.HasUpdate(mod.Id))
+            {
+                var upd = Button("UPDATE", primary: true);
+                upd.TextSize = 9;
+                upd.Click += (_, _) => OpenStoreDetails(mod.Id);
+                top.AddView(upd, new LinearLayout.LayoutParams(Dp(70), Dp(32)) { LeftMargin = Dp(6) });
+            }
+            var source = StoreUi.SourceOf(mod.Id, mod.Author);
+            var tag = Text(StoreUi.SourceLabel(source).ToUpperInvariant(), 9, Sand, _bodyBold);
+            tag.SetPadding(Dp(6), Dp(2), Dp(6), Dp(2));
+            tag.Background = RoundedBackground(source == ModSource.Store ? Color.Rgb(40, 70, 90) : Color.Rgb(52, 40, 30),
+                Color.Transparent, 0, Dp(2));
+            top.AddView(tag, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            {
+                LeftMargin = Dp(6),
+            });
 
             row.AddView(top);
             var meta = string.IsNullOrWhiteSpace(mod.Author) ? mod.Id : $"{mod.Id}  ·  {mod.Author}";

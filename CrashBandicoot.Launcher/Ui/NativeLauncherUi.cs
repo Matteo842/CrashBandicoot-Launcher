@@ -8,7 +8,7 @@ namespace CrashBandicoot.Launcher.Ui;
 /// <summary>
 /// Native WinForms launcher surface (menu, sheets, prepare overlay).
 /// </summary>
-public sealed class NativeLauncherUi : UserControl, ILauncherUi
+public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
 {
     static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -387,6 +387,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         if (state.TryGetProperty("discoveredMods", out var dm))
             _pendingDiscoveredMods = dm.Clone();
         ApplyModChecks(state);
+        _modsStateChanged?.Invoke();
 
         LayoutHits();
         EnsureFocusValid();
@@ -565,6 +566,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
     {
         if (action.HasFlag(LauncherPadAction.Cancel))
         {
+            if (_sheetBack?.Invoke() == true) return;
             CloseSheet();
             _stage.Focus();
             return;
@@ -601,10 +603,25 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
             ActivateSheetFocused();
     }
 
+    /// <summary>
+    /// Innermost focused control. The host Form's ActiveControl is this UserControl itself
+    /// (a nested ContainerControl), so sheet focus walks must start from our own ActiveControl.
+    /// </summary>
+    Control? FocusedLeaf
+    {
+        get
+        {
+            Control? c = ActiveControl;
+            while (c is ContainerControl { ActiveControl: { } inner })
+                c = inner;
+            return c;
+        }
+    }
+
     /// <summary>Focused control uses Left/Right itself (slider value, tab strip).</summary>
     bool IsNudgeFocused()
     {
-        var c = FindForm()?.ActiveControl;
+        var c = FocusedLeaf;
         while (c != null)
         {
             if (c is ThemeSlider or SheetTabStrip) return true;
@@ -629,7 +646,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
     {
         if (_activeSheet == null) return;
         var start = _activeSheet.ContainsFocus
-            ? FindForm()?.ActiveControl
+            ? FocusedLeaf
             : null;
         // Prefer walking controls inside the sheet card.
         if (!_activeSheet.SelectNextControl(start, forward, tabStopOnly: true, nested: true, wrap: true))
@@ -638,7 +655,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
 
     void NudgeFocused(bool increase)
     {
-        var c = FindForm()?.ActiveControl;
+        var c = FocusedLeaf;
         while (c != null)
         {
             switch (c)
@@ -656,7 +673,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
 
     void ActivateSheetFocused()
     {
-        var c = FindForm()?.ActiveControl;
+        var c = FocusedLeaf;
         while (c != null)
         {
             switch (c)
@@ -675,6 +692,10 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
                     return;
                 case ComboBox combo:
                     combo.DroppedDown = !combo.DroppedDown;
+                    return;
+                case TextBox:
+                    // Store search: Enter/Cross leaves the box for the list.
+                    CycleSheetFocus(forward: true);
                     return;
                 case SheetTabStrip:
                     // Confirm on the tabs enters the page.
@@ -783,9 +804,14 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
 
         if (_sheetHost is { Visible: true })
         {
+            // Store search box: caret keys and space type text, Enter/Down leaves the box.
+            if (FocusedLeaf is TextBox && keyData is Keys.Left or Keys.Right or Keys.Space
+                    or Keys.Home or Keys.End)
+                return base.ProcessCmdKey(ref msg, keyData);
             switch (keyData)
             {
                 case Keys.Escape:
+                    if (_sheetBack?.Invoke() == true) return true;
                     CloseSheet();
                     _stage.Focus();
                     return true;
@@ -1536,6 +1562,8 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
     void CloseSheet()
     {
         KeyCaptureBox.CancelActive();
+        _sheetBack = null;
+        _modsStateChanged = null;
         if (_sheetHost == null) return;
         _sheetHost.Controls.Clear();
         _sheetHost.Visible = false;
@@ -2105,6 +2133,11 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         var title = MakeTitle("Mods");
         card.Controls.Add(title);
 
+        // 3.0 (#131): Installed | Store tabs. No tabs at all when the store is turned off.
+        var storeOn = RecompOne.Runtime.Modding.Store.ModStore.StoreEnabled;
+        var tabs = storeOn ? new SheetTabStrip(["Installed", "Store"]) : null;
+        if (tabs != null) card.Controls.Add(tabs);
+
         var hint = new Label
         {
             Text = "Drop mods into the mods folder next to the exe. Enable/disable here; restart the game to apply hooks. Asset packs can hot-reload in-game.",
@@ -2129,38 +2162,24 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
 
         _modChecks.Clear();
 
-        // Parse discovered mods into groups.
-        var entries = new List<ModListEntry>();
-        if (_pendingDiscoveredMods.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var m in _pendingDiscoveredMods.EnumerateArray())
-            {
-                var id = m.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
-                if (string.IsNullOrWhiteSpace(id)) continue;
-                var name = m.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? id : id;
-                var version = m.TryGetProperty("version", out var verEl) ? verEl.GetString() ?? "" : "";
-                var author = m.TryGetProperty("author", out var authEl) ? authEl.GetString() ?? "" : "";
-                var category = m.TryGetProperty("category", out var catEl) ? catEl.GetString() ?? "" : "";
-                if (string.IsNullOrWhiteSpace(category))
-                    category = InferModCategory(id, name);
-                var enabled = !m.TryGetProperty("enabled", out var en) || en.ValueKind == JsonValueKind.True;
-                entries.Add(new ModListEntry(id, name, version, author, category.Trim().ToLowerInvariant(), enabled));
-            }
-        }
-
-        var groups = BuildModGroups(entries);
         var expanded = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        foreach (var g in groups)
-            expanded[g.Key] = g.Key != "stub" || _modsStubExpanded;
+        StoreView? store = null;
+        var onStoreTab = false;   // Control.Visible reads false until the sheet is shown
 
         void RebuildList()
         {
+            if (onStoreTab) return;
             var preserved = _modChecks
                 .Where(kv => kv.Value is { IsDisposed: false })
                 .ToDictionary(kv => kv.Key, kv => kv.Value.Checked, StringComparer.OrdinalIgnoreCase);
             _modChecks.Clear();
             list.Controls.Clear();
             list.AutoScrollPosition = Point.Empty;
+
+            // Parsed on each rebuild: host state arrives again after a store install.
+            var groups = BuildModGroups(ParseModEntries());
+            foreach (var g in groups)
+                expanded.TryAdd(g.Key, g.Key != "stub" || _modsStubExpanded);
 
             // Pad + always reserve the vertical scrollbar gutter so when V-scroll
             // appears ClientSize shrinks but children still fit (no H-scroll).
@@ -2173,7 +2192,9 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
             {
                 list.Controls.Add(new Label
                 {
-                    Text = "(no mods found — open the folder and add a mod.json package)",
+                    Text = storeOn
+                        ? "(no mods found — get one from the Store tab, or open the folder and add a mod.json package)"
+                        : "(no mods found — open the folder and add a mod.json package)",
                     ForeColor = Color.FromArgb(160, NativeTheme.Sand),
                     Font = NativeTheme.MakeNunito(16),
                     Location = new Point(pad, y + 8),
@@ -2212,7 +2233,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
                 foreach (var mod in g.Entries)
                 {
                     bool enabled = preserved.TryGetValue(mod.Id, out var c) ? c : mod.Enabled;
-                    var row = MakeModRow(mod, innerW, enabled);
+                    var row = MakeModRow(mod, innerW, enabled, id => store?.OpenById(id));
                     row.Location = new Point(pad, y);
                     list.Controls.Add(row);
                     y += row.Height + 14;
@@ -2250,22 +2271,56 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         card.Controls.Add(save);
         card.Controls.Add(back);
 
+        void ShowModsTab(int index)
+        {
+            var onStore = index == 1 && store != null;
+            onStoreTab = onStore;
+            hint.Visible = list.Visible = openBtn.Visible = save.Visible = !onStore;
+            if (store != null) store.Root.Visible = onStore;
+            if (tabs != null && tabs.SelectedIndex != index) tabs.SelectedIndex = index;
+            _modsTab = index;
+            if (!onStore) RebuildList();
+            if (onStore && store != null) _ = store.LoadAsync(refresh: false);
+        }
+
+        if (storeOn)
+        {
+            store = new StoreView(this, () => { if (!onStoreTab) RebuildList(); }, ShowModsTab);
+            card.Controls.Add(store.Root);
+        }
+        // Pad/keyboard order: tabs, page content, then the footer buttons.
+        var order = 0;
+        foreach (var c in new Control?[] { tabs, list, store?.Root, openBtn, save, back })
+            if (c != null) c.TabIndex = order++;
+
         void LayoutModsSheet()
         {
             const int marginX = 36;
             const int footerH = 64;
             title.Location = new Point(marginX, 22);
-            hint.Location = new Point(marginX, 88);
+            var contentTop = 88;
+            if (tabs != null)
+            {
+                tabs.Location = new Point(28, Math.Max(80, title.Bottom + 4));
+                tabs.Size = new Size(Math.Min(420, Math.Max(280, card.ClientSize.Width - 56)), 40);
+                contentTop = tabs.Bottom + 10;
+            }
+            hint.Location = new Point(marginX, contentTop);
             hint.Width = Math.Max(280, card.ClientSize.Width - marginX * 2);
             // #233: hint wraps on narrow windows; grow it and push the list down.
             hint.Height = Math.Max(36, TextRenderer.MeasureText(hint.Text, hint.Font, new Size(hint.Width, int.MaxValue),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 4);
 
-            int listTop = Math.Max(132, hint.Bottom + 8);
+            int listTop = Math.Max(contentTop + 44, hint.Bottom + 8);
             list.Location = new Point(28, listTop);
             list.Size = new Size(
                 Math.Max(320, card.ClientSize.Width - 56),
                 Math.Max(160, card.ClientSize.Height - listTop - footerH - 16));
+
+            if (store != null)
+                store.Root.Bounds = new Rectangle(28, contentTop,
+                    Math.Max(320, card.ClientSize.Width - 56),
+                    Math.Max(160, card.ClientSize.Height - contentTop - footerH - 16));
 
             int by = card.ClientSize.Height - footerH + 8;
             openBtn.Location = new Point(marginX, by);
@@ -2275,12 +2330,49 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
             RebuildList();
         }
 
+        _sheetBack = () => onStoreTab && store != null && store.Back();
+        _modsStateChanged = () =>
+        {
+            if (_activeSheet == card && !onStoreTab) RebuildList();
+        };
+
         // #233: the AutoSize title box reaches past y 88 and painted over the hint; send it behind everything.
         title.SendToBack();
         card.Resize += (_, _) => LayoutModsSheet();
+        if (tabs != null)
+        {
+            tabs.SelectedIndex = Math.Clamp(_modsTab, 0, 1);
+            tabs.SelectedIndexChanged += (_, _) => ShowModsTab(tabs.SelectedIndex);
+        }
+        ShowModsTab(storeOn ? Math.Clamp(_modsTab, 0, 1) : 0);
         OpenSheetFill(card);
         LayoutModsSheet();
         Emit(new { type = "getState" });
+        // Update badges on Installed: one quiet list fetch (cached by the backend).
+        if (store != null) _ = store.LoadAsync(refresh: false);
+    }
+
+    /// <summary>Last Mods tab (0 Installed, 1 Store) for this launcher session.</summary>
+    int _modsTab;
+
+    List<ModListEntry> ParseModEntries()
+    {
+        var entries = new List<ModListEntry>();
+        if (_pendingDiscoveredMods.ValueKind != JsonValueKind.Array) return entries;
+        foreach (var m in _pendingDiscoveredMods.EnumerateArray())
+        {
+            var id = m.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            var name = m.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? id : id;
+            var version = m.TryGetProperty("version", out var verEl) ? verEl.GetString() ?? "" : "";
+            var author = m.TryGetProperty("author", out var authEl) ? authEl.GetString() ?? "" : "";
+            var category = m.TryGetProperty("category", out var catEl) ? catEl.GetString() ?? "" : "";
+            if (string.IsNullOrWhiteSpace(category))
+                category = InferModCategory(id, name);
+            var enabled = !m.TryGetProperty("enabled", out var en) || en.ValueKind == JsonValueKind.True;
+            entries.Add(new ModListEntry(id, name, version, author, category.Trim().ToLowerInvariant(), enabled));
+        }
+        return entries;
     }
 
     sealed record ModListEntry(string Id, string Name, string Version, string Author, string Category, bool Enabled);
@@ -2380,7 +2472,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         return p;
     }
 
-    Panel MakeModRow(ModListEntry mod, int width, bool enabled)
+    Panel MakeModRow(ModListEntry mod, int width, bool enabled, Action<string>? openUpdate = null)
     {
         var row = new DoubleBufferedPanel
         {
@@ -2401,10 +2493,27 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         check.Font = NativeTheme.MakeNunito(17);
         check.AutoSize = false;
         check.Location = new Point(16, 10);
-        check.Size = new Size(Math.Max(120, width - 32), 28);
+        check.Size = new Size(Math.Max(120, width - 32 - 230), 28);
         check.Checked = enabled;
         _modChecks[mod.Id] = check;
         row.Controls.Add(check);
+
+        // 3.0: where the mod came from, plus an Update button when the store has a newer version.
+        var source = RecompOne.Runtime.Modding.StoreFront.StoreUi.SourceOf(mod.Id, mod.Author);
+        var tag = new BadgeLabel(RecompOne.Runtime.Modding.StoreFront.StoreUi.SourceLabel(source).ToUpperInvariant(),
+            source == RecompOne.Runtime.Modding.StoreFront.ModSource.Store ? Color.FromArgb(40, 70, 90) : Color.FromArgb(52, 40, 30),
+            Color.FromArgb(220, NativeTheme.Sand));
+        row.Controls.Add(tag);
+        tag.Location = new Point(width - 14 - tag.PreferredWidth, 12);
+        if (openUpdate != null && RecompOne.Runtime.Modding.StoreFront.StoreUi.HasUpdate(mod.Id))
+        {
+            var upd = MakePrimaryBtn("Update");
+            upd.Font = NativeTheme.MakeNunito(13, extraBold: true);
+            upd.Size = new Size(96, 30);
+            upd.Location = new Point(tag.Left - 10 - upd.Width, 8);
+            upd.Click += (_, _) => openUpdate(mod.Id);
+            row.Controls.Add(upd);
+        }
 
         row.Controls.Add(new Label
         {
