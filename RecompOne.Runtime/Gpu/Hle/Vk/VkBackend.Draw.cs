@@ -184,6 +184,7 @@ public sealed unsafe partial class VkBackend
         if (region.Extent.Width > 0 && region.Extent.Height > 0)
             _vk.CmdCopyImage(Cb, rt.Color.Image, ImageLayout.TransferSrcOptimal, _vram.Image, ImageLayout.TransferDstOptimal, 1, &region);
         MarkVramDirty(rt.X, rt.Y, rt.W, rt.H);
+        if (HdTextures.Active) HdTextures.NoteGpuWrite(rt.X, rt.Y, rt.W, rt.H);
         rt.Dirty = false;
     }
 
@@ -371,18 +372,93 @@ public sealed unsafe partial class VkBackend
     {
         Begin(f, 3);
         bool dith = DitherOf(f);
+        if (HdTextures.Active && f.Textured
+            && HdTextures.TryResolveTri(this, a, b, c, f, (_env.TwMaskX | _env.TwMaskY) != 0, out var hd))
+        {
+            HdBatch(hd.Page);
+            _verts[_count++] = HdV(V(a, f, dith), hd); _verts[_count++] = HdV(V(b, f, dith), hd);
+            _verts[_count++] = HdV(V(c, f, dith), hd);
+            return;
+        }
         _verts[_count++] = V(a, f, dith); _verts[_count++] = V(b, f, dith); _verts[_count++] = V(c, f, dith);
+    }
+
+    // ------------------------------------------------------------ HD textures (see GlBackend)
+
+    VkTex?[] _hdPages = [];
+    int _batchHdPage = -1;
+
+    public int HdAtlasSize => 4096; // maxImageDimension2D is at least 4096 on every Vulkan device
+    public int HdAtlasMaxPages => Mobile ? 2 : 4;
+
+    public void HdAtlasUpload(int page, int x, int y, int w, int h, ReadOnlySpan<uint> rgba)
+    {
+        if (page >= _hdPages.Length) Array.Resize(ref _hdPages, page + 1);
+        var tex = _hdPages[page] ??= VkTex.Create(_gpu, HdAtlasSize, HdAtlasSize, Format.R8G8B8A8Unorm,
+            ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, ImageAspectFlags.ColorBit);
+        ulong bytes = (ulong)(w * h * 4);
+        var (buffer, offset, ptr) = Alloc(bytes, 16);
+        fixed (uint* src = rgba)
+            System.Buffer.MemoryCopy(src, (void*)ptr, bytes, bytes);
+        EndPass();
+        Barrier(tex, ImageLayout.TransferDstOptimal);
+        var copy = new BufferImageCopy
+        {
+            BufferOffset = offset,
+            BufferRowLength = (uint)w,
+            BufferImageHeight = (uint)h,
+            ImageSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, 0, 1),
+            ImageOffset = new Offset3D(x, y, 0),
+            ImageExtent = new Extent3D((uint)w, (uint)h, 1),
+        };
+        _vk.CmdCopyBufferToImage(Cb, buffer, tex.Image, ImageLayout.TransferDstOptimal, 1, &copy);
+        Barrier(tex, ImageLayout.ShaderReadOnlyOptimal);
+    }
+
+    public void HdAtlasWillReset(int page)
+    {
+        if (_batchHdPage == page) Flush();
+    }
+
+    void HdBatch(int page)
+    {
+        if (_batchHdPage >= 0 && _batchHdPage != page && _count > 0) Flush();
+        _batchHdPage = page;
+    }
+
+    VkTex? BatchHdTex => _batchHdPage >= 0 && _batchHdPage < _hdPages.Length ? _hdPages[_batchHdPage] : null;
+
+    static VkVertex HdV(VkVertex v, in HdHit hd)
+    {
+        v.U = hd.U(v.U);
+        v.V = hd.V(v.V);
+        v.Texpage |= 0x800;
+        return v;
     }
 
     public void DrawRect(in HleRect r, in PrimFlags f)
     {
         Begin(f, 6);
+        if (HdTextures.Active && f.Textured
+            && HdTextures.TryResolveRect(this, r, f, (_env.TwMaskX | _env.TwMaskY) != 0, out var hd))
+        {
+            HdBatch(hd.Page);
+            DrawRectVerts(r, f, hd, true);
+            return;
+        }
+        DrawRectVerts(r, f, default, false);
+    }
+
+    void DrawRectVerts(in HleRect r, in PrimFlags f, in HdHit hd, bool useHd)
+    {
         var a = new HleVertex { X = r.X, Y = r.Y, R = r.R, G = r.G, B = r.B, U = r.U, V = r.V };
         var b = new HleVertex { X = r.X + r.W, Y = r.Y, R = r.R, G = r.G, B = r.B, U = (short)(r.U + r.W), V = r.V };
         var c = new HleVertex { X = r.X, Y = r.Y + r.H, R = r.R, G = r.G, B = r.B, U = r.U, V = (short)(r.V + r.H) };
         var d = new HleVertex { X = r.X + r.W, Y = r.Y + r.H, R = r.R, G = r.G, B = r.B, U = (short)(r.U + r.W), V = (short)(r.V + r.H) };
-        _verts[_count++] = V(a, f, false); _verts[_count++] = V(b, f, false); _verts[_count++] = V(c, f, false);
-        _verts[_count++] = V(b, f, false); _verts[_count++] = V(d, f, false); _verts[_count++] = V(c, f, false);
+        VkVertex va = V(a, f, false), vb = V(b, f, false), vc = V(c, f, false), vd = V(d, f, false);
+        if (useHd) { va = HdV(va, hd); vb = HdV(vb, hd); vc = HdV(vc, hd); vd = HdV(vd, hd); }
+        _verts[_count++] = va; _verts[_count++] = vb; _verts[_count++] = vc;
+        _verts[_count++] = vb; _verts[_count++] = vd; _verts[_count++] = vc;
     }
 
     public void DrawLine(in HleVertex a, in HleVertex b, in PrimFlags f)
@@ -425,6 +501,7 @@ public sealed unsafe partial class VkBackend
         BeginPass(null);
         ClearInPass(x * s, y * s, w * s, h * s, _vram.W, _vram.H, true, r, g, b, a, false);
         MarkVramDirty(x, y, w, h);
+        if (HdTextures.Active) HdTextures.NoteFill(x, y, w, h, color15);
         foreach (var rt in _rts)
         {
             if (rt == null || !rt.Intersects(x, y, w, h)) continue;
@@ -476,6 +553,7 @@ public sealed unsafe partial class VkBackend
             _vk.CmdCopyImage(Cb, scratch.Image, ImageLayout.TransferSrcOptimal, _vram.Image, ImageLayout.TransferDstOptimal, 1, &fromScratch);
         }
         MarkVramDirty(dx, dy, w, h);
+        if (HdTextures.Active) HdTextures.NoteCopy(sx, sy, dx, dy, w, h);
         SyncRtsFromVram(dx, dy, w, h);
     }
 
@@ -548,7 +626,15 @@ public sealed unsafe partial class VkBackend
             _vk.CmdBlitImage(Cb, _stage.Image, ImageLayout.TransferSrcOptimal, _vram.Image, ImageLayout.TransferDstOptimal, 1, &blit, Filter.Nearest);
         }
         MarkVramDirty(x, y, w, h);
+        if (HdTextures.Active) HdTextures.NoteWrite(x, y, w, h, px.Length == w * h ? px : CropRows(px, srcW, w, h));
         SyncRtsFromVram(x, y, w, h);
+    }
+
+    static ushort[] CropRows(ReadOnlySpan<ushort> px, int srcW, int w, int h)
+    {
+        var o = new ushort[w * h];
+        for (int row = 0; row < h; row++) px.Slice(row * srcW, w).CopyTo(o.AsSpan(row * w, w));
+        return o;
     }
 
     public void ReadVram(int x, int y, int w, int h, Span<ushort> px)
@@ -723,12 +809,12 @@ public sealed unsafe partial class VkBackend
         {
             if (checkMask || BatchSamplesVram()) SyncVramRead();
             else EnsureVramRead();
-            set = SetFor(_vramRead!, _vramRead!);
+            set = SetFor(_vramRead!, _vramRead!, hd: BatchHdTex);
         }
         else if (checkMask)
-            set = SetFor(_vram, SnapshotRt(rt));
+            set = SetFor(_vram, SnapshotRt(rt), hd: BatchHdTex);
         else
-            set = SetFor(_vram, _vram);
+            set = SetFor(_vram, _vram, hd: BatchHdTex);
 
         BeginPass(rt);
         int targetW = rt?.TexW ?? _vram.W, targetH = rt?.TexH ?? _vram.H;
@@ -825,9 +911,15 @@ public sealed unsafe partial class VkBackend
         }
 
         if (rt != null) { rt.Dirty = true; rt.LastDrawFrame = _frame; }
-        else MarkVramDirty(_kClipX0, _kClipY0, _kClipX1 - _kClipX0 + 1, _kClipY1 - _kClipY0 + 1);
+        else
+        {
+            MarkVramDirty(_kClipX0, _kClipY0, _kClipX1 - _kClipX0 + 1, _kClipY1 - _kClipY0 + 1);
+            if (HdTextures.Active)
+                HdTextures.NoteGpuWrite(_kClipX0, _kClipY0, _kClipX1 - _kClipX0 + 1, _kClipY1 - _kClipY0 + 1);
+        }
         _count = 0;
         _batchHasSemi = false;
+        _batchHdPage = -1;
     }
 
     void BindPrim(CommandBuffer cb, VkDisplayRt? rt, int depthState, int blend)

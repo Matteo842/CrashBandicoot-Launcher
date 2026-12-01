@@ -71,6 +71,7 @@ public static class Catalog
         try
         {
             DiscoveryEnabled = ConfigManager.Game.CatalogDiscovery;
+            Hle.HdTextures.ApplyConfig();
         }
         catch
         {

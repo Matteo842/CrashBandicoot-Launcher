@@ -29,9 +29,11 @@ public static class TextureReplacements
         get { lock (Gate) return ById.Count; }
     }
 
+    /// <summary>Drop every VRAM-Load replacement and the HD packs (<see cref="HdTexturePacks"/>).</summary>
     public static void Clear()
     {
         lock (Gate) ById.Clear();
+        HdTexturePacks.Clear();
     }
 
     /// <summary>Register a decoded BGR555 image (native size; scaled to Load rect at apply time).</summary>
@@ -173,12 +175,14 @@ public static class TextureReplacements
     /// With <see cref="ModInfo.Assets"/>: only declared entries.
     /// Without: legacy scan of <c>textures/*.png</c> (stem = catalog id).
     /// First mod wins per id.
+    /// Also registers the mod's HD pack (<see cref="HdTexturePacks.RegisterFromMod"/>).
     /// </summary>
     public static int RegisterFromMod(ModInfo mod)
     {
+        int hd = HdTexturePacks.RegisterFromMod(mod);
         if (mod.Assets != null)
-            return RegisterFromManifest(mod);
-        return RegisterFromModFolder(mod.SourcePath);
+            return hd + RegisterFromManifest(mod);
+        return hd + RegisterFromModFolder(mod.SourcePath);
     }
 
     static int RegisterFromManifest(ModInfo mod)

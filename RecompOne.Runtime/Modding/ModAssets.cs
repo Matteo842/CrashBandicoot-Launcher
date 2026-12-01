@@ -10,9 +10,13 @@ public sealed class ModAssets
     [JsonPropertyName("audio")] public ModAudioAsset[]? Audio { get; set; }
     [JsonPropertyName("disc")] public ModDiscAsset[]? Disc { get; set; }
 
+    /// <summary>HD texture pack: PNGs named by draw-time texture hash (docs/MODDING.md).</summary>
+    [JsonPropertyName("hdTextures")] public ModHdTexturesAsset? HdTextures { get; set; }
+
     [JsonIgnore]
     public bool HasAnyDeclared =>
         (Textures is { Length: > 0 }) ||
+        HdTextures != null ||
         (Audio is { Length: > 0 }) ||
         (Disc is { Length: > 0 });
 }
@@ -24,6 +28,15 @@ public sealed class ModTextureAsset
 
     /// <summary>Path relative to the mod root (e.g. <c>textures/demo_tile_a.png</c>).</summary>
     [JsonPropertyName("file")] public string File { get; set; } = "";
+}
+
+public sealed class ModHdTexturesAsset
+{
+    /// <summary>
+    /// Folder relative to the mod root (default <c>textures-hd</c>). Holds
+    /// <c>&lt;tex16&gt;-&lt;pal8&gt;.png</c> / <c>&lt;tex16&gt;.png</c> files, subfolders allowed.
+    /// </summary>
+    [JsonPropertyName("folder")] public string Folder { get; set; } = "textures-hd";
 }
 
 public sealed class ModAudioAsset

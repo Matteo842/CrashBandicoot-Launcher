@@ -51,6 +51,9 @@ void main() {
 
     if ((inTexpage & 0x8000) != 0) {
         texMode = 4;
+    } else if ((inTexpage & 0x800) != 0) {
+        // HD replacement: inUV is already in atlas texels (HdTextures).
+        texMode = 5;
     } else {
         texMode = (inTexpage >> 7) & 3;
         pageBase = ivec2((inTexpage & 0xf) * 64, ((inTexpage >> 4) & 1) * 256);

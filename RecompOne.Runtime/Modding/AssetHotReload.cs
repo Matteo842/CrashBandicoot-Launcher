@@ -141,7 +141,7 @@ public static class AssetHotReload
     }
 
     /// <summary>
-    /// True for <c>mod.json</c>, PNGs under <c>textures/</c>, and files under <c>disc/</c>.
+    /// True for <c>mod.json</c>, PNGs under <c>textures/</c> or <c>textures-hd/</c>, and files under <c>disc/</c>.
     /// Ignores <c>.cache</c>, C# sources, and junk.
     /// </summary>
     internal static bool IsInteresting(string? fullPath)
@@ -175,7 +175,8 @@ public static class AssetHotReload
             // mods/<id>/textures/*.png or mods/<id>.zip (zip rewrite is rare; still watch)
             for (int i = 0; i < parts.Length; i++)
             {
-                if (parts[i].Equals("textures", StringComparison.OrdinalIgnoreCase))
+                if (parts[i].Equals("textures", StringComparison.OrdinalIgnoreCase)
+                    || parts[i].Equals("textures-hd", StringComparison.OrdinalIgnoreCase))
                     return name.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
                 if (parts[i].Equals("disc", StringComparison.OrdinalIgnoreCase))
                     return i < parts.Length - 1; // any file under disc/

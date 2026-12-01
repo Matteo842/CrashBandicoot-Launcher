@@ -1,12 +1,21 @@
 using RecompOne.Runtime.Catalogs;
 using RecompOne.Runtime.Events;
+using RecompOne.Runtime.Hle;
 using RecompOne.Runtime.Modding;
 
 /// <summary>
-/// Proves PNG→BGR555 via mod.json <c>assets.textures</c> (declared-only). Stamps a magenta
-/// checker corner into each large VRAM Load so you can see it without needing
-/// catalog rect fingerprints. Full-rect auto-replace still runs when a Load
-/// resolves to demo_tile_a / demo_tile_b. Zero copyrighted art.
+/// Two texture systems, zero copyrighted art.
+/// <para>
+/// VRAM-Load replace (<c>assets.textures</c>, PNG→BGR555): stamps a magenta checker corner
+/// into each large VRAM Load so you can see it without catalog rect fingerprints. On Crash's
+/// 4/8-bit texture pages the stamp lands on palette indices and shows as coloured noise:
+/// that is why this system only fits 16-bit uploads.
+/// </para>
+/// <para>
+/// HD textures (<c>assets.hdTextures</c>, <c>textures-hd/&lt;hash&gt;.png</c>): the draw-time
+/// system for real game art. The placeholder name in this stub matches nothing; the mod
+/// only reports what the HD system loaded and uses (names come from the in-game dump).
+/// </para>
 /// </summary>
 public sealed class TextureReplaceStubMod : IMod
 {
@@ -26,7 +35,12 @@ public sealed class TextureReplaceStubMod : IMod
         Console.WriteLine(
             "[texture-replace-stub] PNG stamp on Loads ≥16×16 (magenta checker corner)" +
             (_stamp != null ? "" : " — WARNING: demo_tile_a not registered"));
+        ReportHd();
     }
+
+    static void ReportHd() => Console.WriteLine(
+        $"[texture-replace-stub] HD textures: {HdTextures.PackCount} name(s) from active packs, " +
+        $"packs {(HdTextures.ReplaceEnabled ? "on" : "off")}, dump {(HdTextures.DumpEnabled ? "on" : "off")}");
 
     public void OnUnload()
     {
@@ -41,6 +55,7 @@ public sealed class TextureReplaceStubMod : IMod
         Console.WriteLine(
             $"[texture-replace-stub] assets reloaded ({e.TextureCount} tex) — stamp refreshed" +
             (_stamp != null ? "" : " — WARNING: demo_tile_a missing"));
+        ReportHd();
     }
 
     void RefreshStamp()

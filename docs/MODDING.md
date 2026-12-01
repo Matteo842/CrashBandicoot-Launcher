@@ -12,7 +12,9 @@ mods/
     mod.json
     Something.cs          # optional — asset-only packs need no C#
     Nested/More.cs
-    textures/             # PNG replaces (legacy scan or assets.textures)
+    textures-hd/          # HD texture pack: <hash>.png from the in-game dump (assets.hdTextures)
+      0123456789abcdef-89abcdef.png
+    textures/             # VRAM-Load PNG replaces, 16-bit uploads only (legacy scan or assets.textures)
       demo_tile_a.png
     audio/                # reserved — WAV→SPU not wired yet
       spin.wav
@@ -33,6 +35,7 @@ mods/
   "category": "gameplay",
   "dependencies": ["other-mod-id"],
   "assets": {
+    "hdTextures": { "folder": "textures-hd" },
     "textures": [{ "id": "demo_tile_a", "file": "textures/demo_tile_a.png" }],
     "audio": [{ "id": "spin", "file": "audio/spin.wav" }],
     "disc": [{ "path": "S0/FOO.NSD", "file": "disc/S0/FOO.NSD" }]
@@ -49,10 +52,11 @@ Asset-only mods are allowed: no `.cs` sources is fine when the mod contributes t
 
 ### Asset packs (`assets`)
 
-**Rule:** if `assets` is **absent**, the runtime keeps the legacy folder scan (`textures/*.png` by file stem, entire `disc/` tree). If `assets` is **present**, only the listed entries are registered — undeclared files under `textures/` / `disc/` are ignored. Empty arrays mean “nothing for that type.”
+**Rule:** if `assets` is **absent**, the runtime keeps the legacy folder scan (`textures/*.png` by file stem, `textures-hd/**/*.png` by hash, entire `disc/` tree; an asset-only mod without `assets` is only loaded for `textures/` or `disc/`, so HD packs should declare `hdTextures`). If `assets` is **present**, only the listed entries are registered — undeclared files under `textures/` / `disc/` are ignored. Empty arrays mean “nothing for that type.”
 
 | Field | Meaning |
 |-------|---------|
+| `hdTextures.folder` | HD texture pack folder (default `textures-hd`); PNGs named by texture hash, subfolders allowed. See [HD textures](#hd-textures-draw-time) |
 | `textures[].id` | Catalog texture id |
 | `textures[].file` | Path relative to the mod root (folder or zip entry) |
 | `disc[].path` | ISO-relative path to remap |
@@ -215,7 +219,113 @@ if (Catalog.Sounds.Resolve(e, out var snd) && snd != null)
     Console.WriteLine($"matched {snd.Id}");
 ```
 
-### Texture replace (PNG → BGR555)
+### HD textures (draw-time)
+
+The way to retexture real Crash art. Crash uploads whole texture pages of 4/8-bit
+**indexed** texels plus separate small CLUT (palette) uploads, so a picture of a
+texture only exists once a primitive samples page + CLUT. HD textures therefore work at
+draw time, in the renderer (OpenGL and Vulkan, desktop and Android), like DuckStation's
+texture replacement: each textured primitive is identified by what it samples, and a
+replacement image is sampled instead of VRAM.
+
+**Workflow**
+
+1. Turn on **Dev Menu → Mods → Dump textures** (or `"DumpTextures": true` in
+   `settings.json`) and play the part of the game you want to retexture. Each new
+   texture is written once to `dumps/textures/SCUS-94900/` next to the exe
+   (`SCES-00344` for the PAL disc) as `<name>.png` plus a `<name>.json` sidecar.
+   Dumps are made from **your own disc, locally**. They are game art: never commit,
+   upload or share them, and never put them in a mod.
+2. Paint your own replacement for a dump at any integer scale (2x, 4x, …) and save it
+   under the dump's file name in your mod:
+
+```
+mods/my-hd-pack/
+  mod.json
+  textures-hd/
+    0123456789abcdef-89abcdef.png    # exact texture + palette
+    fedcba9876543210.png             # this texture with any palette
+```
+
+```json
+{
+  "id": "my-hd-pack",
+  "name": "My HD pack",
+  "version": "1.0.0",
+  "author": "you",
+  "category": "textures",
+  "assets": { "hdTextures": { "folder": "textures-hd" } }
+}
+```
+
+3. Enable the mod. Edits under `textures-hd/` hot-reload (see below). **Dev Menu → Mods →
+   Use HD texture packs** (`"HdTextures"` in `settings.json`, default on) switches every
+   pack off for a quick before/after.
+
+**Names.** `<tex16>-<pal8>`: 16 hex digits of a 64-bit hash of the texels (palette
+indices for 4/8-bit, raw words for 15-bit) and the cell size, then 8 hex digits of a hash
+of the CLUT entries those texels use (index and colour). 15-bit textures have no palette
+part. A file named only `<tex16>.png` matches the texture with **every** palette (useful
+for palette-animated textures or colour variants). The hash never includes VRAM
+coordinates, so a name survives level reloads and the game moving pages or CLUTs around.
+Names are identical on OpenGL and Vulkan and from run to run. The hash
+(`HdTextureHash`) is frozen: changing it would break every pack. (A texture the game
+moves to another offset inside its page lands in other cells and gets other names; Crash
+keeps the layout inside its pages fixed.)
+
+**Unit of replacement: aligned cells of the texture page.** A "texture" is an aligned
+square cell of the page, 16, 32, 64, 128 or 256 texels wide (a quadtree over the page),
+decoded with the primitive's CLUT. A draw is dumped as the *smallest* cell that contains
+its UV box. Replacement lookup walks *up* from that cell to the whole page and takes the
+first cell that has a replacement. Why cells and not exact UV boxes: Crash maps one
+texture region with many primitives whose UV boxes are arbitrary parts of it (the intro's
+sea is hundreds of thin slivers of a 64×64 region). One name per UV box made over 20 000
+"textures" in 95 seconds, and the names depended on how the polygons happened to be cut.
+With cells the same 95 s produce about 2 000, every name is stable, and one HD image of a
+64×64 cell serves every sliver inside it. Why not whole pages (one image per page and CLUT,
+like a full-page dump): Crash gives most regions their own CLUT, so a page decoded with
+one CLUT is mostly junk, and a 4x page is 1024×1024 per palette, too much memory.
+Side effects:
+
+- A cell can include neighbouring texels that belong to another texture; they show with
+  this CLUT's colours. Paint them however you like, only the part the game samples shows.
+- 2D screens that the game draws as 16×16 tiles (logos, legal text) come out as one file
+  per tile.
+- If a texture is drawn both as a whole and in small pieces, you may see dumps of a large
+  cell and of small cells inside it. Replacing the large cell is enough.
+
+**Alpha.** Dumps: texel `0x0000` → alpha 0 (transparent), STP bit set → alpha 128
+(blends on semi-transparent polygons, the PS1 rule), otherwise 255. Replacements: alpha
+< 64 is transparent (discarded), 64–191 is an STP texel (semi-transparent when the
+polygon is), ≥ 192 is opaque. Vertex colour modulation, dithering / dedither, mask bit,
+the four PS1 blend modes, internal resolution, widescreen and the CRT filter apply as for
+the original texture. Replacements are sampled nearest when the texture filter setting is
+off and with bilinear filtering when it is on (no mipmaps: a 4x image drawn small can
+shimmer).
+
+**Limits.** Primitives that use a texture window, sample texels the GPU drew (render-to-
+texture effects, framebuffer areas) or cross a VRAM edge are never replaced. Decoded
+replacements live in GPU atlas pages of 4096×4096 (64 MB each, up to 4 on desktop and 2 on
+Android, allocated only when a pack is in use). When they are full, the least recently
+used page is recycled (logged once). A PNG decodes in the background on first use; the
+original texture shows for a frame or two meanwhile.
+
+**Cost.** Nothing when no pack is active and the dump is off: one flag test per
+primitive. With a pack: about 0.2 ms per frame on a desktop CPU in our tests (a cached
+lookup per textured primitive, hashing only when VRAM changes), more on Android (not
+measured yet). The dump decodes on the GPU thread once per new texture and writes PNGs on
+a background thread.
+
+See [`examples/mods/asset-pack-stub`](../examples/mods/asset-pack-stub) for an HD pack with
+synthetic images (it uses a placeholder name: real names come from your dump).
+
+### VRAM-Load replace (PNG → BGR555, 16-bit uploads only)
+
+The older system, kept because it is still right for **16-bit direct-colour** uploads
+(full-screen images, 15-bit textures). It replaces the pixels of a VRAM Load before they
+reach VRAM, so it cannot retexture Crash's 4/8-bit indexed pages: their Loads hold palette
+indices, not colours (that is why `captures/textures/` dumps of them look like noise). Use
+[HD textures](#hd-textures-draw-time) for game art.
 
 When a VRAM **Load** resolves to a catalog id that has a registered PNG, the runtime decodes RGBA→BGR555 (nearest-neighbor scale to the Load rect) and overwrites `Pixels` **before** mod listeners and `WriteVram`. Discovery logs still see the **original** upload.
 
@@ -262,7 +372,7 @@ Texture PNG replacements and disc overlays can refresh **without restarting** th
 **Triggers**
 
 1. **Menu:** Developer Menu (**F3**) → **Mods → Reload assets**, or the **Reload assets** button in **Mods → Mods…**
-2. **File watch (default on):** edits under `mods/<id>/textures/*.png`, `mods/<id>/disc/**`, `mod.json`, or replacing a mod `.zip` debounce (~600 ms) then reload automatically. Disable with `"AssetHotWatch": false` in `settings.json`.
+2. **File watch (default on):** edits under `mods/<id>/textures/*.png`, `mods/<id>/textures-hd/**/*.png`, `mods/<id>/disc/**`, `mod.json`, or replacing a mod `.zip` debounce (~600 ms) then reload automatically. Disable with `"AssetHotWatch": false` in `settings.json`.
 3. **API:**
 
 ```csharp
@@ -283,7 +393,7 @@ Event.AddListener<AssetsReloadedEvent>(e =>
 });
 ```
 
-Already-uploaded VRAM is not rewritten until the game Loads that texture again (warp / reload level / re-enter screen). Disc remaps apply on the next ISO read.
+HD textures switch on the next frame (names, atlas and decoded images are rebuilt). VRAM-Load replacements: already-uploaded VRAM is not rewritten until the game Loads that texture again (warp / reload level / re-enter screen). Disc remaps apply on the next ISO read.
 
 Look for:
 
@@ -432,11 +542,11 @@ Do **not** ship copyrighted game dumps, NSF/NSD extracted from the retail disc, 
 
 ## Sample: Texture Replace Stub
 
-[`examples/mods/texture-replace-stub`](../examples/mods/texture-replace-stub) declares synthetic magenta/cyan checker PNGs under `assets.textures`. It **stamps a magenta checker** into the corner of each Load ≥16×16 so you can see PNG→BGR555 without real fingerprints. Catalog auto-replace for `demo_tile_a` / `demo_tile_b` still applies when those rects match. Listens to `AssetsReloadedEvent` so the stamp refreshes after hot-reload. No copyrighted art.
+[`examples/mods/texture-replace-stub`](../examples/mods/texture-replace-stub) declares synthetic magenta/cyan checker PNGs under `assets.textures` (VRAM-Load replace) and a placeholder HD pack under `assets.hdTextures`; it logs what the HD system loaded. On Crash's indexed texture pages the VRAM-Load stamp shows as coloured noise, which is why HD textures exist. It **stamps a magenta checker** into the corner of each Load ≥16×16 so you can see PNG→BGR555 without real fingerprints. Catalog auto-replace for `demo_tile_a` / `demo_tile_b` still applies when those rects match. Listens to `AssetsReloadedEvent` so the stamp refreshes after hot-reload. No copyrighted art.
 
 ## Sample: Asset Pack Stub
 
-[`examples/mods/asset-pack-stub`](../examples/mods/asset-pack-stub) is **asset-only** (no C#): the same demo PNGs via `mod.json` `assets`. Use it as a template for declarative texture packs.
+[`examples/mods/asset-pack-stub`](../examples/mods/asset-pack-stub) is **asset-only** (no C#): the same demo PNGs via `mod.json` `assets`, plus a `textures-hd/` HD pack with a placeholder name. Use it as a template for HD texture packs: replace the placeholder with your own art named after hashes from your dump.
 
 ## Sample: Disc Overlay Stub
 

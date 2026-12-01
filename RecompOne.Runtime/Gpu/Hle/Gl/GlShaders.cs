@@ -124,6 +124,10 @@ internal static class GlShaders
 
             if ((inTexpage & 0x8000) != 0) {
                 texMode = 4;
+            } else if ((inTexpage & 0x800) != 0) {
+                // HD replacement: inUV is already in atlas texels (HdTextures).
+                texMode = 5;
+                vUV = inUV;
             } else {
                 texMode = (inTexpage >> 7) & 3;
                 vUV = inUV;
@@ -158,6 +162,7 @@ internal static class GlShaders
 
         uniform sampler2D uVram;
         uniform sampler2D uDest;
+        uniform sampler2D uHd;
         uniform ivec4 uTexWindow;
         uniform vec4  uBlend;
         uniform vec4  uBlendOpaque = vec4(1.0, 1.0, 1.0, 0.0);
@@ -332,6 +337,24 @@ internal static class GlShaders
             if (texMode == 4) {
                 FragColor = outputColor(
                     vec4(quant5(ivec3(vColor.rgb * 255.0 + 0.5)), uSetMask), true);
+                return;
+            }
+
+            if (texMode == 5) {
+                // HD replacement. Alpha: < 0.25 transparent, < 0.75 STP (semi), else opaque.
+                vec4 hd = uFilterMode != 0
+                    ? texture(uHd, vUV / vec2(textureSize(uHd, 0)))
+                    : texelFetch(uHd, ivec2(floor(vUV)), 0);
+                if (hd.a < 0.25) discard;
+                bool hdStp = hd.a < 0.75;
+                ivec3 h8;
+                if (uDedither != 0) {
+                    h8 = ivec3(hd.rgb * 255.0 * vec3(vColor.rgb * 255.0) / 128.0 + 0.5);
+                } else {
+                    ivec3 t8 = ivec3(hd.rgb * 31.0 + 0.5) << 3;
+                    h8 = (t8 * ivec3(vColor.rgb * 255.0 + 0.5)) >> 7;
+                }
+                FragColor = outputColor(vec4(quant5(h8), max(hdStp ? 1.0 : 0.0, uSetMask)), hdStp);
                 return;
             }
 

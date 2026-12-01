@@ -5,7 +5,7 @@ using Silk.NET.OpenGL;
 
 namespace RecompOne.Runtime.Hle;
 
-public sealed class GlBackend : IGpuBackend
+public sealed class GlBackend : IGpuBackend, IHdTextureAtlas
 {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate void TextureBarrierProc();
@@ -138,6 +138,7 @@ public sealed class GlBackend : IGpuBackend
         _gl.UseProgram(_progPrim);
         _gl.Uniform1(_gl.GetUniformLocation(_progPrim, "uVram"), 0);
         _gl.Uniform1(_gl.GetUniformLocation(_progPrim, "uDest"), 1);
+        _gl.Uniform1(_gl.GetUniformLocation(_progPrim, "uHd"), 2);
         _gl.Uniform1(_gl.GetUniformLocation(_progPrim, "uScale"), GlVram.Scale);
         // At 8x the final linear downsample already combines several internal
         // texels per screen pixel. Running four extra PS1 VRAM decodes here is
@@ -166,6 +167,7 @@ public sealed class GlBackend : IGpuBackend
             _gl.UseProgram(_progPrimFast);
             _gl.Uniform1(_gl.GetUniformLocation(_progPrimFast, "uVram"), 0);
             _gl.Uniform1(_gl.GetUniformLocation(_progPrimFast, "uDest"), 1);
+            _gl.Uniform1(_gl.GetUniformLocation(_progPrimFast, "uHd"), 2);
             _gl.Uniform1(_gl.GetUniformLocation(_progPrimFast, "uScale"), GlVram.Scale);
             _gl.Uniform1(_ufFilterMode, _gles && GlVram.Scale >= 8 ? 0 : GpuHle.EffectiveTextureFilter);
             _gl.Uniform1(_ufFilterStrength, GpuHle.TextureFilterStrength);
@@ -573,6 +575,7 @@ public sealed class GlBackend : IGpuBackend
             ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
         rt.Dirty = false;
+        if (HdTextures.Active) HdTextures.NoteGpuWrite(rt.X, rt.Y, rt.W, rt.H);
     }
 
     void SyncRtFromVram(GlDisplayRt rt, int rx, int ry, int rw, int rh)
@@ -682,18 +685,104 @@ public sealed class GlBackend : IGpuBackend
     {
         Begin(f, 3);
         bool dith = DitherOf(f);
+        if (HdTextures.Active && f.Textured
+            && HdTextures.TryResolveTri(this, a, b, c, f, (_env.TwMaskX | _env.TwMaskY) != 0, out var hd))
+        {
+            HdBatch(hd.Page);
+            _verts[_count++] = HdV(V(a, f, dith), hd); _verts[_count++] = HdV(V(b, f, dith), hd);
+            _verts[_count++] = HdV(V(c, f, dith), hd);
+            return;
+        }
         _verts[_count++] = V(a, f, dith); _verts[_count++] = V(b, f, dith); _verts[_count++] = V(c, f, dith);
+    }
+
+    // ------------------------------------------------------------ HD textures
+
+    uint[] _hdPages = [];
+    int _batchHdPage = -1;
+    int _hdAtlasSize = -1;
+
+    public int HdAtlasSize
+    {
+        get
+        {
+            if (_hdAtlasSize < 0)
+            {
+                _gl.GetInteger(GLEnum.MaxTextureSize, out int max);
+                _hdAtlasSize = Math.Min(4096, max);
+            }
+            return _hdAtlasSize;
+        }
+    }
+
+    public int HdAtlasMaxPages => _gles ? 2 : 4;
+
+    public unsafe void HdAtlasUpload(int page, int x, int y, int w, int h, ReadOnlySpan<uint> rgba)
+    {
+        if (page >= _hdPages.Length) Array.Resize(ref _hdPages, page + 1);
+        _gl.ActiveTexture(TextureUnit.Texture2);
+        if (_hdPages[page] == 0)
+        {
+            uint t = _gl.GenTexture();
+            _gl.BindTexture(TextureTarget.Texture2D, t);
+            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)GLEnum.Linear);
+            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
+            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)GLEnum.ClampToEdge);
+            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)GLEnum.ClampToEdge);
+            _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)HdAtlasSize, (uint)HdAtlasSize, 0,
+                PixelFormat.Rgba, PixelType.UnsignedByte, null);
+            _hdPages[page] = t;
+        }
+        else _gl.BindTexture(TextureTarget.Texture2D, _hdPages[page]);
+        _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
+        _gl.TexSubImage2D<uint>(TextureTarget.Texture2D, 0, x, y, (uint)w, (uint)h,
+            PixelFormat.Rgba, PixelType.UnsignedByte, rgba);
+        _gl.ActiveTexture(TextureUnit.Texture0);
+    }
+
+    public void HdAtlasWillReset(int page)
+    {
+        if (_batchHdPage == page) Flush();
+    }
+
+    /// <summary>A batch samples one atlas page: switching pages starts a new batch.</summary>
+    void HdBatch(int page)
+    {
+        if (_batchHdPage >= 0 && _batchHdPage != page && _count > 0) Flush();
+        _batchHdPage = page;
+    }
+
+    static GlVertex HdV(GlVertex v, in HdHit hd)
+    {
+        v.U = hd.U(v.U);
+        v.V = hd.V(v.V);
+        v.Texpage |= 0x800;
+        return v;
     }
 
     public void DrawRect(in HleRect r, in PrimFlags f)
     {
         Begin(f, 6);
+        if (HdTextures.Active && f.Textured
+            && HdTextures.TryResolveRect(this, r, f, (_env.TwMaskX | _env.TwMaskY) != 0, out var hd))
+        {
+            HdBatch(hd.Page);
+            DrawRectVerts(r, f, hd, true);
+            return;
+        }
+        DrawRectVerts(r, f, default, false);
+    }
+
+    void DrawRectVerts(in HleRect r, in PrimFlags f, in HdHit hd, bool useHd)
+    {
         var a = new HleVertex { X = r.X, Y = r.Y, R = r.R, G = r.G, B = r.B, U = r.U, V = r.V };
         var b = new HleVertex { X = r.X + r.W, Y = r.Y, R = r.R, G = r.G, B = r.B, U = (short)(r.U + r.W), V = r.V };
         var c = new HleVertex { X = r.X, Y = r.Y + r.H, R = r.R, G = r.G, B = r.B, U = r.U, V = (short)(r.V + r.H) };
         var d = new HleVertex { X = r.X + r.W, Y = r.Y + r.H, R = r.R, G = r.G, B = r.B, U = (short)(r.U + r.W), V = (short)(r.V + r.H) };
-        _verts[_count++] = V(a, f, false); _verts[_count++] = V(b, f, false); _verts[_count++] = V(c, f, false);
-        _verts[_count++] = V(b, f, false); _verts[_count++] = V(d, f, false); _verts[_count++] = V(c, f, false);
+        GlVertex va = V(a, f, false), vb = V(b, f, false), vc = V(c, f, false), vd = V(d, f, false);
+        if (useHd) { va = HdV(va, hd); vb = HdV(vb, hd); vc = HdV(vc, hd); vd = HdV(vd, hd); }
+        _verts[_count++] = va; _verts[_count++] = vb; _verts[_count++] = vc;
+        _verts[_count++] = vb; _verts[_count++] = vd; _verts[_count++] = vc;
     }
 
     public void DrawLine(in HleVertex a, in HleVertex b, in PrimFlags f)
@@ -729,6 +818,7 @@ public sealed class GlBackend : IGpuBackend
     {
         Flush();
         _vram.Fill(x, y, w, h, color15);
+        if (HdTextures.Active) HdTextures.NoteFill(x, y, w, h, color15);
         foreach (var rt in _rts)
         {
             if (rt == null || !rt.Intersects(x, y, w, h)) continue;
@@ -758,6 +848,7 @@ public sealed class GlBackend : IGpuBackend
         Flush();
         WritebackDirtyIntersecting(sx, sy, w, h);
         _vram.CopyRect(sx, sy, dx, dy, w, h);
+        if (HdTextures.Active) HdTextures.NoteCopy(sx, sy, dx, dy, w, h);
         SyncRtsFromVram(dx, dy, w, h);
     }
 
@@ -765,6 +856,7 @@ public sealed class GlBackend : IGpuBackend
     {
         Flush();
         _vram.WriteRect(x, y, w, h, px);
+        if (HdTextures.Active) HdTextures.NoteWrite(x, y, w, h, px);
         SyncRtsFromVram(x, y, w, h);
     }
 
@@ -798,6 +890,9 @@ public sealed class GlBackend : IGpuBackend
         _gl.BindTexture(TextureTarget.Texture2D, _vram.Texture);
         _gl.ActiveTexture(TextureUnit.Texture1);
         _gl.BindTexture(TextureTarget.Texture2D, _kCheckMask != 0 ? destTex : _vram.Texture);
+        _gl.ActiveTexture(TextureUnit.Texture2);
+        _gl.BindTexture(TextureTarget.Texture2D,
+            _batchHdPage >= 0 && _batchHdPage < _hdPages.Length && _hdPages[_batchHdPage] != 0 ? _hdPages[_batchHdPage] : _vram.Texture);
         _gl.ActiveTexture(TextureUnit.Texture0);
         if (rt != null)
         {
@@ -1093,7 +1188,10 @@ public sealed class GlBackend : IGpuBackend
         _gl.DepthMask(true);
         if (depthOnly) _gl.ColorMask(true, true, true, true);
         if (rt != null) { rt.Dirty = true; rt.LastDrawFrame = _frame; }
+        else if (HdTextures.Active)
+            HdTextures.NoteGpuWrite(_kClipX0, _kClipY0, _kClipX1 - _kClipX0 + 1, _kClipY1 - _kClipY0 + 1);
         _count = 0;
+        _batchHdPage = -1;
     }
 
     // Native 16:9 flushes several batches per frame. On Adreno, rewriting the
@@ -1429,6 +1527,9 @@ public sealed class GlBackend : IGpuBackend
     public void Dispose()
     {
         foreach (var rt in _rts) rt?.Destroy(_gl);
+        foreach (var t in _hdPages) if (t != 0) _gl.DeleteTexture(t);
+        _hdPages = [];
+        HdTextures.ResetGpu();
         _crt?.Dispose();
         _vram.Dispose();
         if (_vbo != 0) _gl.DeleteBuffer(_vbo);

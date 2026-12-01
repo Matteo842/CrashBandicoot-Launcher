@@ -19,7 +19,7 @@ namespace RecompOne.Runtime.Hle.Vulkan;
 /// </list>
 /// Everything runs on the thread that owns the backend (the game core).
 /// </summary>
-public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
+public sealed unsafe partial class VkBackend : IGpuBackend, IHdTextureAtlas, IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
     struct VkVertex { public float X, Y; public uint Color; public int Clut, Texpage; public float U, V, InvZ; }
@@ -97,7 +97,7 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
     readonly Slot[] _slots = new Slot[SlotCount];
     int _cur;
     readonly List<VkChunk> _freeChunks = [];
-    readonly Dictionary<(ulong, ulong, bool), DescriptorSet> _sets = [];
+    readonly Dictionary<(ulong, ulong, bool, ulong), DescriptorSet> _sets = [];
 
     bool _passOpen;
     VkDisplayRt? _passRt;
@@ -216,8 +216,9 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
         _nearest = CreateSampler(Filter.Nearest);
         _linear = CreateSampler(Filter.Linear);
 
-        var bindings = stackalloc DescriptorSetLayoutBinding[2];
-        for (uint i = 0; i < 2; i++)
+        // 0 = VRAM, 1 = destination / present source, 2 = HD texture atlas page.
+        var bindings = stackalloc DescriptorSetLayoutBinding[3];
+        for (uint i = 0; i < 3; i++)
             bindings[i] = new DescriptorSetLayoutBinding
             {
                 Binding = i,
@@ -228,7 +229,7 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
         var dslInfo = new DescriptorSetLayoutCreateInfo
         {
             SType = StructureType.DescriptorSetLayoutCreateInfo,
-            BindingCount = 2,
+            BindingCount = 3,
             PBindings = bindings,
         };
         DescriptorSetLayout dsl;
@@ -277,7 +278,7 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
 
     DescriptorPool CreateDescriptorPool()
     {
-        var size = new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 512);
+        var size = new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 768);
         var info = new DescriptorPoolCreateInfo
         {
             SType = StructureType.DescriptorPoolCreateInfo,
@@ -917,9 +918,10 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
 
     // ----------------------------------------------------------- descriptors
 
-    DescriptorSet SetFor(VkTex a, VkTex b, bool present = false)
+    DescriptorSet SetFor(VkTex a, VkTex b, bool present = false, VkTex? hd = null)
     {
-        var key = (a.View.Handle, b.View.Handle, present);
+        hd ??= a;
+        var key = (a.View.Handle, b.View.Handle, present, hd.View.Handle);
         if (_sets.TryGetValue(key, out var set)) return set;
 
         var layout = _dsl;
@@ -941,11 +943,12 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
             VkGpu.Check(_vk.AllocateDescriptorSets(_dev, &alloc, &set), "vkAllocateDescriptorSets");
         }
 
-        var infos = stackalloc DescriptorImageInfo[2];
+        var infos = stackalloc DescriptorImageInfo[3];
         infos[0] = new DescriptorImageInfo(_nearest, a.View, ImageLayout.ShaderReadOnlyOptimal);
         infos[1] = new DescriptorImageInfo(present ? _linear : _nearest, b.View, ImageLayout.ShaderReadOnlyOptimal);
-        var writes = stackalloc WriteDescriptorSet[2];
-        for (uint i = 0; i < 2; i++)
+        infos[2] = new DescriptorImageInfo(_linear, hd.View, ImageLayout.ShaderReadOnlyOptimal);
+        var writes = stackalloc WriteDescriptorSet[3];
+        for (uint i = 0; i < 3; i++)
             writes[i] = new WriteDescriptorSet
             {
                 SType = StructureType.WriteDescriptorSet,
@@ -955,7 +958,7 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
                 DescriptorType = DescriptorType.CombinedImageSampler,
                 PImageInfo = &infos[i],
             };
-        _vk.UpdateDescriptorSets(_dev, 2, writes, 0, null);
+        _vk.UpdateDescriptorSets(_dev, 3, writes, 0, null);
         _sets[key] = set;
         return set;
     }
@@ -966,10 +969,10 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
         ulong view = tex.View.Handle;
         List<DescriptorSet>? dead = null;
         foreach (var (key, set) in _sets)
-            if (key.Item1 == view || key.Item2 == view)
+            if (key.Item1 == view || key.Item2 == view || key.Item4 == view)
                 (dead ??= []).Add(set);
         if (dead == null) return;
-        foreach (var (key, _) in _sets.Where(kv => kv.Key.Item1 == view || kv.Key.Item2 == view).ToList())
+        foreach (var (key, _) in _sets.Where(kv => kv.Key.Item1 == view || kv.Key.Item2 == view || kv.Key.Item4 == view).ToList())
             _sets.Remove(key);
         var pool = _pool;
         var sets = dead.ToArray();
@@ -1002,6 +1005,9 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IDisposable
         _stage?.Destroy(_gpu);
         _rtRead?.Destroy(_gpu);
         _scratch?.Destroy(_gpu);
+        foreach (var t in _hdPages) t?.Destroy(_gpu);
+        _hdPages = [];
+        HdTextures.ResetGpu();
         if (_vramFb.Handle != 0) _vk.DestroyFramebuffer(_dev, _vramFb, null);
         foreach (var p in _vramPipes) if (p.Handle != 0) _vk.DestroyPipeline(_dev, p, null);
         foreach (var p in _rtPipes) if (p.Handle != 0) _vk.DestroyPipeline(_dev, p, null);
