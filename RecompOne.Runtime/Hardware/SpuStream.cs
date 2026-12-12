@@ -32,10 +32,13 @@ public static class SpuStream
     const int NtscFramesPerVblank = SampleRate / 60;
 
     /// <summary>
-    /// Queue fill the consumer steers towards (4 vblanks ≈ 67 ms): rides out
-    /// the 50–70 ms game-thread hitches seen on a Galaxy S24.
+    /// Queue fill the consumer steers towards, in vblanks. 4 (≈ 67 ms) rides out
+    /// the 50–70 ms game-thread hitches seen on a Galaxy S24. Every frame queued
+    /// here is heard that much later (#250), so a host with a short, steady game
+    /// thread can lower it before it starts draining.
     /// </summary>
-    const int TargetFrames = NtscFramesPerVblank * 4;
+    public static int TargetVblanks { get; set; } = 4;
+    static int TargetFrames => NtscFramesPerVblank * Math.Clamp(TargetVblanks, 1, 8);
     const int Capacity = 1 << 14; // frames, ~370 ms
     const int Mask = Capacity - 1;
     /// <summary>Late vblanks rendered in one go after a hitch; longer stalls resync.</summary>

@@ -213,6 +213,7 @@ public sealed class LauncherHost : Form
             discPath,
             masterVolume = ConfigManager.Game.MasterVolume,
             muted = ConfigManager.Game.Muted,
+            lowLatencyAudio = ConfigManager.Game.LowLatencyAudio,
             fullscreen = ConfigManager.View.Fullscreen,
             widescreen = ConfigManager.View.Widescreen,
             interpolatedFps = ConfigManager.View.InterpolatedFps,
@@ -676,6 +677,8 @@ public sealed class LauncherHost : Form
             ConfigManager.Game.MasterVolume = Math.Clamp(v, 0f, 1f);
         if (root.TryGetProperty("muted", out var muted))
             ConfigManager.Game.Muted = muted.GetBoolean();
+        if (root.TryGetProperty("lowLatencyAudio", out var lowLat))
+            ConfigManager.Game.LowLatencyAudio = lowLat.GetBoolean();
         if (root.TryGetProperty("fullscreen", out var fs))
             ConfigManager.View.Fullscreen = fs.GetBoolean();
         if (root.TryGetProperty("widescreen", out var ws))

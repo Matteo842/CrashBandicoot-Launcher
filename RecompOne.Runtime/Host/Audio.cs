@@ -11,16 +11,20 @@ internal static unsafe class Audio
     static ALDevice* _device;
     static ALCtx* _context;
 
-    // ~186 ms of queued audio at 44.1 kHz — margin for GC / timer coalescing on the
-    // mixer thread. SpuStream adds its own ~67 ms queue, so total latency stays at
-    // the ~255 ms of the old 12-buffer pull mixer.
-    const int NumBuffers = 8;
-    const int FramesPerBuffer = 1024;
+    // #250: every queued frame is heard that much later. The old queue (8 x 1024
+    // frames = 186 ms, plus SpuStream's 4 vblanks = 67 ms) put a spin sound
+    // ~0.4 s behind the button at the speaker. Low latency (default): 4 x 512
+    // frames (46 ms) refilled from a 2 ms high-resolution wait and SpuStream at
+    // 3 vblanks (50 ms), ~0.15 s sooner. GameConfig.LowLatencyAudio off brings
+    // back the deep queue for PCs where that crackles.
+    const int MixerWaitMs = 2;
     const int SampleRate = 44100;
 
+    static int _numBuffers = 4;
+    static int _framesPerBuffer = 512;
     static uint _source;
-    static uint[] _buffers = new uint[NumBuffers];
-    static short[] _sampleBuf = new short[FramesPerBuffer * 2];
+    static uint[] _buffers = new uint[4];
+    static short[] _sampleBuf = new short[512 * 2];
 
     static Thread? _mixerThread;
     static Spu? _spu;
@@ -86,13 +90,17 @@ internal static unsafe class Audio
         _source = _al.GenSource();
         _al.SetSourceProperty(_source, SourceFloat.Gain, _masterVolume);
 
+        bool lowLatency = Config.ConfigManager.Game.LowLatencyAudio;
+        _numBuffers = lowLatency ? 4 : 8;
+        _framesPerBuffer = lowLatency ? 512 : 1024;
+        _buffers = new uint[_numBuffers];
         fixed (uint* ptr = _buffers)
-            _al.GenBuffers(NumBuffers, ptr);
+            _al.GenBuffers(_numBuffers, ptr);
 
-        // #218: _sampleBuf is static. After Return to Launcher it still holds the
-        // last 23 ms block of the previous session, and priming the queue with it
+        // #218: a new buffer, not the previous session's. After Return to Launcher
+        // the old one still held its last block, and priming the queue with it
         // played that block 8 times in a row: a buzz when the game started again.
-        Array.Clear(_sampleBuf);
+        _sampleBuf = new short[_framesPerBuffer * 2];
         for (int i = 0; i < _buffers.Length; i++)
         {
             _al.BufferData(_buffers[i], BufferFormat.Stereo16, _sampleBuf, SampleRate);
@@ -106,6 +114,7 @@ internal static unsafe class Audio
         // instead of mixing 1024-frame blocks on pull. The pull mixer heard each
         // tick at the next block start, so ticks 16.7 ms apart came out 0 / 23 / 46 ms
         // apart and the music sped up and slowed down. Same path as Android (#23).
+        SpuStream.TargetVblanks = lowLatency ? 3 : 4;
         SpuStream.ResetConsumer();
         SpuStream.Enabled = true;
         // Drop CD-XA left queued by a previous embedded session (#218).
@@ -183,22 +192,74 @@ internal static unsafe class Audio
 
     static void MixerLoop()
     {
-        // One buffer ≈ 23 ms; wake often enough to refill before the queue drains.
-        const int IdleSleepMs = 5;
-        const int BusySleepMs = 1;
-
+        // One buffer ≈ 11.6 ms (low latency): wake every 2 ms (high-resolution timer;
+        // Thread.Sleep can round up to the 15.6 ms system tick) so the queue never runs dry.
+        using var wait = new MixerWait();
         while (_running)
         {
             var spu = _spu;
-            int processed = 0;
             if (_ready && _paused)
                 HoldSource();
             else if (spu != null && _ready)
-                processed = FillBuffers(spu);
+                FillBuffers(spu);
 
-            // Sleep longer when the queue is full; stay tight when catching up after underrun.
-            Thread.Sleep(processed > 0 ? BusySleepMs : IdleSleepMs);
+            wait.Sleep(MixerWaitMs);
         }
+    }
+
+    /// <summary>
+    /// The mixer thread's own high-resolution waitable timer (a timer handle must
+    /// not be shared with the game thread's <see cref="PreciseSleep"/>).
+    /// Thread.Sleep elsewhere, or when the flag is rejected.
+    /// </summary>
+    sealed class MixerWait : IDisposable
+    {
+        readonly nint _timer;
+        bool _periodRaised;
+
+        public MixerWait()
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            try { _timer = CreateWaitableTimerExW(0, 0, 0x2 /* HIGH_RESOLUTION */, 0x1F0003); }
+            catch { _timer = 0; }
+            if (_timer != 0) return;
+            try { _periodRaised = timeBeginPeriod(1) == 0; }
+            catch { _periodRaised = false; }
+        }
+
+        public void Sleep(int ms)
+        {
+            if (_timer != 0)
+            {
+                long due = -ms * 10_000L; // relative, 100 ns units
+                if (SetWaitableTimer(_timer, ref due, 0, 0, 0, false))
+                {
+                    WaitForSingleObject(_timer, 0xFFFFFFFF);
+                    return;
+                }
+            }
+            Thread.Sleep(ms);
+        }
+
+        public void Dispose()
+        {
+            if (_timer != 0) CloseHandle(_timer);
+            if (_periodRaised) timeEndPeriod(1);
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern nint CreateWaitableTimerExW(nint attributes, nint name, uint flags, uint access);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool SetWaitableTimer(nint timer, ref long dueTime, int period,
+            nint completionRoutine, nint completionArg, bool resume);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern uint WaitForSingleObject(nint handle, uint milliseconds);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool CloseHandle(nint handle);
+        [System.Runtime.InteropServices.DllImport("winmm.dll")]
+        static extern uint timeBeginPeriod(uint period);
+        [System.Runtime.InteropServices.DllImport("winmm.dll")]
+        static extern uint timeEndPeriod(uint period);
     }
 
     /// <summary>Paused: FillBuffers sees the source stopped on resume and plays it again.</summary>
@@ -219,9 +280,9 @@ internal static unsafe class Audio
             _al.SourceUnqueueBuffers(_source, 1, &buf);
 
             if (SpuStream.Enabled)
-                SpuStream.ReadResampled(_sampleBuf, FramesPerBuffer, SampleRate);
+                SpuStream.ReadResampled(_sampleBuf, _framesPerBuffer, SampleRate);
             else
-                spu.Mix(_sampleBuf, FramesPerBuffer);
+                spu.Mix(_sampleBuf, _framesPerBuffer);
 
             _al.BufferData(buf, BufferFormat.Stereo16, _sampleBuf, SampleRate);
             _al.SourceQueueBuffers(_source, 1, &buf);

@@ -293,6 +293,7 @@ sealed partial class LauncherWindow
 
         var vol = Nav(new ThemeSlider { Value = (int)Math.Round(game.MasterVolume * 100) });
         var muted = Nav(new ThemeCheck("Muted") { Checked = game.Muted });
+        var lowLatencyAudio = Nav(new ThemeCheck("Low-latency audio") { Checked = game.LowLatencyAudio });
 
         var startPauseMenu = Nav(new ThemeCheck("Pause menu on Start") { Checked = view.StartPauseMenu });
         var saveLives = Nav(new ThemeCheck("Save lives to memory card") { Checked = view.SaveLives });
@@ -364,7 +365,9 @@ sealed partial class LauncherWindow
                 Children =
                 {
                     Row(Label("Master volume", 202), vol, 30),
-                    WithMargin(muted, new Thickness(0, 0, 0, 8)),
+                    WithMargin(muted, new Thickness(0, 0, 0, 14)),
+                    WithMargin(lowLatencyAudio, new Thickness(0, 0, 0, 14)),
+                    Hint("Sounds play about 0.15 s sooner after the button. Turn off if the sound crackles on this PC. Applies on next game start.", 8),
                 },
             },
             new()
@@ -425,6 +428,7 @@ sealed partial class LauncherWindow
         {
             game.MasterVolume = Math.Clamp(vol.Value / 100f, 0f, 1f);
             game.Muted = muted.Checked;
+            game.LowLatencyAudio = lowLatencyAudio.Checked;
             view.Fullscreen = fullscreen.Checked;
             view.Widescreen = widescreen.Checked;
             view.FrameRate = ComboValue(frameRate, 0);

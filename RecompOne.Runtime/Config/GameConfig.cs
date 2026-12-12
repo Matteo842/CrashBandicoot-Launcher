@@ -62,6 +62,12 @@ public class GameConfig
     public string CdPath { get; set; } = "";
     public float MasterVolume { get; set; } = 1.0f;
     public bool Muted { get; set; } = false;
+    /// <summary>
+    /// Desktop: short audio queues, sound ~0.15 s closer to the button (#250).
+    /// Off: the deep queue of 2.9 and earlier, for PCs where low latency crackles.
+    /// Read at game start.
+    /// </summary>
+    public bool LowLatencyAudio { get; set; } = true;
     public KeyBindings Keys { get; set; } = new();
     public KeyBindings Keys2 { get; set; } = KeyBindings.Empty();
     public GamepadBindings Pad { get; set; } = new();

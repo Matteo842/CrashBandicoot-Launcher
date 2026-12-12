@@ -109,6 +109,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
     readonly Dictionary<string, KeyCaptureBox> _keyBoxes = new(StringComparer.Ordinal);
     ThemeSlider? _vol;
     ThemeCheck? _muted;
+    ThemeCheck? _lowLatencyAudio;
     ThemeCheck? _fullscreen;
     ThemeCheck? _widescreen;
     ThemeCheck? _interpolatedFps;
@@ -337,6 +338,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
 
         SetFloat(_vol, state, "masterVolume", 0, 100, x => (int)Math.Round(x * 100));
         SetCheck(_muted, state, "muted");
+        SetCheck(_lowLatencyAudio, state, "lowLatencyAudio");
         SetCheck(_fullscreen, state, "fullscreen");
         SetCheck(_widescreen, state, "widescreen");
         SetCheck(_interpolatedFps, state, "interpolatedFps");
@@ -1889,6 +1891,14 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
         _muted = MakeCheck("Muted");
         _muted.Location = new Point(12, y);
         page.Controls.Add(_muted);
+        y += 52;
+
+        _lowLatencyAudio = MakeCheck("Low-latency audio");
+        _lowLatencyAudio.Location = new Point(12, y);
+        _lowLatencyAudio.Checked = true;
+        page.Controls.Add(_lowLatencyAudio);
+        y += 52;
+        AddHint("Sounds play about 0.15 s sooner after the button. Turn off if the sound crackles on this PC. Applies on next game start.");
 
         // ── Gameplay ──
         BeginPage(3);
@@ -1999,6 +2009,7 @@ public sealed class NativeLauncherUi : UserControl, ILauncherUi
                 type = "saveSettings",
                 masterVolume = (_vol?.Value ?? 100) / 100.0,
                 muted = _muted?.Checked ?? false,
+                lowLatencyAudio = _lowLatencyAudio?.Checked ?? true,
                 fullscreen = _fullscreen?.Checked ?? false,
                 widescreen = _widescreen?.Checked ?? false,
                 interpolatedFps = _interpolatedFps?.Checked ?? false,

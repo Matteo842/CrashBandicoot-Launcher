@@ -28,5 +28,14 @@ internal sealed class AudioSettingsSection : ISettingsSection
             Audio.SetMasterVolume(muted ? 0f : game.MasterVolume);
             ConfigManager.SaveGame();
         }
+
+        bool lowLatency = game.LowLatencyAudio;
+        if (ImGui.Checkbox("Low-latency audio", ref lowLatency))
+        {
+            game.LowLatencyAudio = lowLatency;
+            ConfigManager.SaveGame();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Sounds play about 0.15 s sooner. Turn off if the sound crackles. Applies on next game start.");
     }
 }
