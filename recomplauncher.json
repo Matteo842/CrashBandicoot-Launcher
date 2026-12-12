@@ -24,11 +24,328 @@
     "program": ["CrashBandicoot.exe", "CrashBandicoot-arm64.exe", "CrashBandicoot-Linux", "CrashBandicoot-Linux-arm64"],
     "args": ["--run", "{input:game}"]
   },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{install}/interface.ini" }]
+    }
+  ],
   "saves": ["{install}/save"],
   "folders": {
     "saves": [{ "path": "{install}/save" }],
     "logs": [{ "path": "{install}/logs" }]
   },
+  "settings": [
+    {
+      "id": "fullscreen", "label": "Fullscreen", "group": "Display",
+      "help": "The game fills the whole screen instead of a window.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/Fullscreen": "False" } },
+        { "label": "On", "set": { "RecompOne/Fullscreen": "True" } }
+      ],
+      "defaults": { "RecompOne/Fullscreen": "False" }
+    },
+    {
+      "id": "widescreen", "label": "Widescreen (16:9)", "group": "Display",
+      "help": "A wider view in levels, with crates and enemies kept in the extra view. Menus, map and cutscenes stay 4:3.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/Widescreen": "False" } },
+        { "label": "On", "set": { "RecompOne/Widescreen": "True" } }
+      ],
+      "defaults": { "RecompOne/Widescreen": "True" }
+    },
+    {
+      "id": "frame_rate", "label": "Frame rate", "group": "Display",
+      "help": "Levels play at the same speed at every rate; title and menus stay at 30. PAL speed is 17% slower, like a PAL TV.",
+      "choices": [
+        { "label": "Original (30 FPS)", "set": { "RecompOne/FrameRate": "0" } },
+        { "label": "60 FPS", "set": { "RecompOne/FrameRate": "60" } },
+        { "label": "120 FPS", "set": { "RecompOne/FrameRate": "120" } },
+        { "label": "240 FPS", "set": { "RecompOne/FrameRate": "240" } },
+        { "label": "Uncapped", "set": { "RecompOne/FrameRate": "-1" } },
+        { "label": "25 FPS (PAL speed)", "set": { "RecompOne/FrameRate": "25" } }
+      ],
+      "defaults": { "RecompOne/FrameRate": "60" }
+    },
+    {
+      "id": "interpolated_fps", "label": "Exact 30 FPS logic", "group": "Display",
+      "help": "With 60 to 240 FPS, the game logic runs at 30 like the original and only the picture is interpolated. About 33 ms more input lag.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/InterpolatedFps": "False" } },
+        { "label": "On", "set": { "RecompOne/InterpolatedFps": "True" } }
+      ],
+      "defaults": { "RecompOne/InterpolatedFps": "False" }
+    },
+    {
+      "id": "resolution", "label": "Internal resolution", "group": "Display",
+      "help": "How sharp the game draws. 8x suits 4K screens.",
+      "choices": [
+        { "label": "Native (1x)", "set": { "RecompOne/InternalResolution": "1" } },
+        { "label": "2x", "set": { "RecompOne/InternalResolution": "2" } },
+        { "label": "4x", "set": { "RecompOne/InternalResolution": "4" } },
+        { "label": "8x (4K)", "set": { "RecompOne/InternalResolution": "8" } }
+      ],
+      "defaults": { "RecompOne/InternalResolution": "4" }
+    },
+    {
+      "id": "fps_counter", "label": "Show FPS counter", "group": "Display",
+      "help": "The frame rate in the top right corner of the game.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/ShowDevHud": "False" } },
+        { "label": "On", "set": { "RecompOne/ShowDevHud": "True" } }
+      ],
+      "defaults": { "RecompOne/ShowDevHud": "False" }
+    },
+    {
+      "id": "texture_filter", "label": "Texture filter", "group": "Graphics",
+      "help": "Smooths the textures in levels. Menus and cutscenes stay unfiltered.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/TextureFilter": "0" } },
+        { "label": "Bilinear", "set": { "RecompOne/TextureFilter": "1" } },
+        { "label": "Sharp bilinear", "set": { "RecompOne/TextureFilter": "2" } },
+        { "label": "Soft smooth", "set": { "RecompOne/TextureFilter": "3" } }
+      ],
+      "defaults": { "RecompOne/TextureFilter": "2" }
+    },
+    {
+      "id": "filter_strength", "label": "Filter strength", "group": "Graphics", "advanced": true,
+      "help": "How much of the filtered texture shows. High values wash the picture out.",
+      "slider": { "key": "RecompOne/TextureFilterStrength", "min": 0, "max": 1, "step": 0.05, "format": "%.2f" },
+      "defaults": { "RecompOne/TextureFilterStrength": "0.15" }
+    },
+    {
+      "id": "dedither", "label": "Dedither", "group": "Graphics",
+      "help": "Removes the PS1 dither dots for smooth colors.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/Dedither": "False" } },
+        { "label": "On", "set": { "RecompOne/Dedither": "True" } }
+      ],
+      "defaults": { "RecompOne/Dedither": "True" }
+    },
+    {
+      "id": "dejitter", "label": "Dejitter", "group": "Graphics",
+      "help": "Stops the PS1 polygon wobble.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/Dejitter": "False" } },
+        { "label": "On", "set": { "RecompOne/Dejitter": "True" } }
+      ],
+      "defaults": { "RecompOne/Dejitter": "True" }
+    },
+    {
+      "id": "hires_dither", "label": "High-res dither", "group": "Graphics", "advanced": true,
+      "help": "Finer dither dots above 1x resolution. Off keeps the PS1 dot size, like the original.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/ScaledDither": "True" } },
+        { "label": "On", "set": { "RecompOne/ScaledDither": "False" } }
+      ],
+      "defaults": { "RecompOne/ScaledDither": "True" },
+      "when": { "RecompOne/Dedither": "False" }
+    },
+    {
+      "id": "crt_filter", "label": "CRT filter", "group": "Graphics",
+      "help": "Curved CRT TV look by Mattias Gustavsson: scanlines, glow and a shadow mask.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/CrtFilter": "False" } },
+        { "label": "On", "set": { "RecompOne/CrtFilter": "True" } }
+      ],
+      "defaults": { "RecompOne/CrtFilter": "False" }
+    },
+    {
+      "id": "crt_curvature", "label": "CRT screen curvature", "group": "Graphics",
+      "help": "Off: the CRT filter draws a flat picture with the same scanlines and glow.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/CrtCurvature": "False" } },
+        { "label": "On", "set": { "RecompOne/CrtCurvature": "True" } }
+      ],
+      "defaults": { "RecompOne/CrtCurvature": "True" },
+      "when": { "RecompOne/CrtFilter": "True" }
+    },
+    {
+      "id": "auto_tune", "label": "Automatic graphics setup", "group": "Graphics",
+      "help": "Measures the first minutes of play and picks widescreen, frame rate and resolution. It stops when you change one of those.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/AutoTune": "False" } },
+        { "label": "On", "set": { "RecompOne/AutoTune": "True" } }
+      ],
+      "defaults": { "RecompOne/AutoTune": "True" }
+    },
+    {
+      "id": "renderer", "label": "Renderer", "group": "Graphics",
+      "help": "Auto uses Vulkan, or OpenGL when the graphics driver can't run it. Pick OpenGL if Vulkan misbehaves on your PC.",
+      "choices": [
+        { "label": "Auto", "set": { "RecompOne/GraphicsApi": "0" } },
+        { "label": "Vulkan", "set": { "RecompOne/GraphicsApi": "3" } },
+        { "label": "OpenGL", "set": { "RecompOne/GraphicsApi": "4" } },
+        { "label": "OpenGL 3.3", "set": { "RecompOne/GraphicsApi": "1" } },
+        { "label": "OpenGL ES 3", "set": { "RecompOne/GraphicsApi": "2" } }
+      ],
+      "defaults": { "RecompOne/GraphicsApi": "0" }
+    },
+    {
+      "id": "start_pause_menu", "label": "Pause menu on Start", "group": "Gameplay",
+      "help": "Start opens this port's pause menu instead of the original pause screen. Esc always opens it.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/StartPauseMenu": "False" } },
+        { "label": "On", "set": { "RecompOne/StartPauseMenu": "True" } }
+      ],
+      "defaults": { "RecompOne/StartPauseMenu": "True" }
+    },
+    {
+      "id": "save_lives", "label": "Save lives to memory card", "group": "Gameplay",
+      "help": "Load Game gives back the lives you had when you saved, like Crash 2 and 3. Off: every load starts with 4 lives.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/SaveLives": "False" } },
+        { "label": "On", "set": { "RecompOne/SaveLives": "True" } }
+      ],
+      "defaults": { "RecompOne/SaveLives": "True" }
+    },
+    {
+      "id": "analog_movement", "label": "Analog movement", "group": "Gameplay",
+      "help": "The left stick steers Crash in any direction, not only the 8 of the D-pad.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/AnalogMovement": "False" } },
+        { "label": "On", "set": { "RecompOne/AnalogMovement": "True" } }
+      ],
+      "defaults": { "RecompOne/AnalogMovement": "False" }
+    },
+    {
+      "id": "classic_box_counter", "label": "Classic box counter", "group": "Gameplay",
+      "help": "Crash 2 style box counter at the top of the screen, shown with the fruit and lives counters (Triangle).",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/ClassicBoxCounter": "False" } },
+        { "label": "On", "set": { "RecompOne/ClassicBoxCounter": "True" } }
+      ],
+      "defaults": { "RecompOne/ClassicBoxCounter": "True" }
+    },
+    {
+      "id": "box_counter_on_break", "label": "Box counter when a box breaks", "group": "Gameplay",
+      "help": "The classic box counter also shows for a moment every time a box breaks.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/ClassicBoxCounterOnBreak": "False" } },
+        { "label": "On", "set": { "RecompOne/ClassicBoxCounterOnBreak": "True" } }
+      ],
+      "defaults": { "RecompOne/ClassicBoxCounterOnBreak": "False" },
+      "when": { "RecompOne/ClassicBoxCounter": "True" }
+    },
+    {
+      "id": "corner_box_counter", "label": "Corner box counter", "group": "Gameplay",
+      "help": "Boxes broken and boxes needed for the gem, always in the corner during levels.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/BoxCounter": "False" } },
+        { "label": "On", "set": { "RecompOne/BoxCounter": "True" } }
+      ],
+      "defaults": { "RecompOne/BoxCounter": "False" }
+    },
+    {
+      "id": "gem_hints", "label": "Gem hints", "group": "Gameplay",
+      "help": "What each level's gem needs, on the map and in the level, and a notice when a death loses the gem.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/GemHints": "False" } },
+        { "label": "On", "set": { "RecompOne/GemHints": "True" } }
+      ],
+      "defaults": { "RecompOne/GemHints": "False" }
+    },
+    {
+      "id": "gem_sparkle", "label": "Gem sparkle", "group": "Gameplay",
+      "help": "Gems glow and twinkle like the Crash 2 and 3 crystals.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/GemSparkle": "False" } },
+        { "label": "On", "set": { "RecompOne/GemSparkle": "True" } }
+      ],
+      "defaults": { "RecompOne/GemSparkle": "False" }
+    },
+    {
+      "id": "single_box_drop", "label": "Japanese box drop", "group": "Gameplay",
+      "help": "After a run without deaths, only one box drops on Crash for the boxes you missed, like the Japanese version.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/SingleBoxDrop": "False" } },
+        { "label": "On", "set": { "RecompOne/SingleBoxDrop": "True" } }
+      ],
+      "defaults": { "RecompOne/SingleBoxDrop": "False" }
+    },
+    {
+      "id": "new_gem_only", "label": "New gem only", "group": "Gameplay",
+      "help": "The level end shows only the new gem and skips the parade of the gems you already have.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/NewGemOnly": "False" } },
+        { "label": "On", "set": { "RecompOne/NewGemOnly": "True" } }
+      ],
+      "defaults": { "RecompOne/NewGemOnly": "False" }
+    },
+    {
+      "id": "pity_mask", "label": "Pity mask", "group": "Gameplay",
+      "help": "After 3 deaths in a row without a new checkpoint, Crash comes back with an Aku Aku mask, like Crash 2 and 3.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/PityMask": "False" } },
+        { "label": "On", "set": { "RecompOne/PityMask": "True" } }
+      ],
+      "defaults": { "RecompOne/PityMask": "False" }
+    },
+    {
+      "id": "intro_on_new_game", "label": "Story intro on New Game", "group": "Gameplay",
+      "help": "New Game plays the story cutscene before the map. Start skips it.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/IntroOnNewGame": "False" } },
+        { "label": "On", "set": { "RecompOne/IntroOnNewGame": "True" } }
+      ],
+      "defaults": { "RecompOne/IntroOnNewGame": "True" }
+    },
+    {
+      "id": "double_wumpa_crate", "label": "Double wumpa crate", "group": "Gameplay",
+      "help": "A wumpa crate gives 2 wumpa for each bounce instead of 1, like Crash 3.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/DoubleWumpaCrate": "False" } },
+        { "label": "On", "set": { "RecompOne/DoubleWumpaCrate": "True" } }
+      ],
+      "defaults": { "RecompOne/DoubleWumpaCrate": "False" }
+    },
+    {
+      "id": "map_wrap_around", "label": "Island map wrap-around", "group": "Gameplay",
+      "help": "Once the Cortex level is unlocked, the map goes on from it to N. Sanity Beach and back.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/MapWrapAround": "False" } },
+        { "label": "On", "set": { "RecompOne/MapWrapAround": "True" } }
+      ],
+      "defaults": { "RecompOne/MapWrapAround": "False" }
+    },
+    {
+      "id": "cortex_power_first", "label": "Cortex Power before Heavy Machinery", "group": "Gameplay",
+      "help": "On the third island the first level is Cortex Power, so the map and the level order match. Progress stays with the map spot.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/CortexPowerFirst": "False" } },
+        { "label": "On", "set": { "RecompOne/CortexPowerFirst": "True" } }
+      ],
+      "defaults": { "RecompOne/CortexPowerFirst": "False" }
+    },
+    {
+      "id": "fix_oversights", "label": "Fix original oversights", "group": "Gameplay",
+      "help": "The river fish and Ripper Roo get their shadows, and the Lights Out tower sky is no longer hidden by the darkness.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/FixOriginalOversights": "False" } },
+        { "label": "On", "set": { "RecompOne/FixOriginalOversights": "True" } }
+      ],
+      "defaults": { "RecompOne/FixOriginalOversights": "False" }
+    },
+    {
+      "id": "frame_rate_keys", "label": "Frame rate keys", "group": "Controls",
+      "help": "Keys 1 to 5 switch the frame rate during play.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/FrameRateHotkeys": "False" } },
+        { "label": "On", "set": { "RecompOne/FrameRateHotkeys": "True" } }
+      ],
+      "defaults": { "RecompOne/FrameRateHotkeys": "True" }
+    },
+    {
+      "id": "save_states", "label": "Quick save and load", "group": "Controls",
+      "help": "F5 saves, F8 loads and F6 / F7 change the slot, with entries in the pause menu too.",
+      "choices": [
+        { "label": "Off", "set": { "RecompOne/SaveStates": "False" } },
+        { "label": "On", "set": { "RecompOne/SaveStates": "True" } }
+      ],
+      "defaults": { "RecompOne/SaveStates": "True" }
+    }
+  ],
   "looks": { "graphics": "opengl" },
   "system": {
     "windows": { "version": "10" },
