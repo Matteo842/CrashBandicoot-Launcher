@@ -89,6 +89,8 @@ examples/mods/**/disc/**
 /mods/
 # CatalogDiscovery texture dumps (local user captures — never commit game art)
 /captures/
+# In-game texture dumps (dumps/textures/<game>/ next to the exe): game art, never commit
+dumps/
 
 # Common Crash disc asset extensions anywhere (belt and suspenders)
 *.NSD

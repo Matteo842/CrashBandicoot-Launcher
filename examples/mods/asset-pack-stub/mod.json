@@ -1,11 +1,12 @@
 {
   "id": "asset-pack-stub",
   "name": "Asset Pack Stub",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "CrashBandicoot.Launcher",
   "category": "stub",
   "dependencies": [],
   "assets": {
+    "hdTextures": { "folder": "textures-hd" },
     "textures": [
       { "id": "demo_tile_a", "file": "textures/demo_tile_a.png" },
       { "id": "demo_tile_b", "file": "textures/demo_tile_b.png" }

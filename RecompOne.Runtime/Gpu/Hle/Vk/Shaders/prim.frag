@@ -31,6 +31,7 @@ layout(location = 0, index = 1) out vec4 BlendColor;
 
 layout(set = 0, binding = 0) uniform sampler2D uVram;
 layout(set = 0, binding = 1) uniform sampler2D uDest;
+layout(set = 0, binding = 2) uniform sampler2D uHd;
 
 layout(push_constant) uniform Prim {
     vec2  posBias;
@@ -177,6 +178,26 @@ void main() {
     if (texMode == 4) {
         FragColor = vec4(quant5(ivec3(vColor.rgb * 255.0 + 0.5)), pc.setMask);
         BlendColor = blendFactors(true);
+        emit();
+        return;
+    }
+
+    if (texMode == 5) {
+        // HD replacement. Alpha: < 0.25 transparent, < 0.75 STP (semi), else opaque.
+        vec4 hd = pc.filterMode != 0
+            ? texture(uHd, vUV / vec2(textureSize(uHd, 0)))
+            : texelFetch(uHd, ivec2(floor(vUV)), 0);
+        if (hd.a < 0.25) discard;
+        bool hdStp = hd.a < 0.75;
+        ivec3 h8;
+        if (pc.dedither != 0) {
+            h8 = ivec3(hd.rgb * 255.0 * vec3(vColor.rgb * 255.0) / 128.0 + 0.5);
+        } else {
+            ivec3 t8 = ivec3(hd.rgb * 31.0 + 0.5) << 3;
+            h8 = (t8 * ivec3(vColor.rgb * 255.0 + 0.5)) >> 7;
+        }
+        FragColor = vec4(quant5(h8), max(hdStp ? 1.0 : 0.0, pc.setMask));
+        BlendColor = blendFactors(hdStp);
         emit();
         return;
     }

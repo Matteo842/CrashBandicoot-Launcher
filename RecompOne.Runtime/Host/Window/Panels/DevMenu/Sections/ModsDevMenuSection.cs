@@ -24,6 +24,27 @@ internal sealed class ModsDevMenuSection : IDevMenuSection
             ModLoader.ReloadAssets();
         ImGuiEx.TextDisabled("PNG / disc packs. C# hooks need a restart.");
 
+        ImGui.Spacing();
+        ImGui.TextUnformatted("HD textures");
+        bool hd = Hle.HdTextures.ReplaceEnabled;
+        if (ImGui.Checkbox("Use HD texture packs", ref hd))
+        {
+            Hle.HdTextures.ReplaceEnabled = hd;
+            Config.ConfigManager.Game.HdTextures = hd;
+            Config.ConfigManager.SaveGame();
+        }
+        ImGuiEx.TextDisabled($"{Hle.HdTextures.PackCount} HD texture(s) from active mods, {Hle.HdTextures.ReplacedThisSession} in use");
+        bool dump = Hle.HdTextures.DumpEnabled;
+        if (ImGui.Checkbox("Dump textures (for pack authors)", ref dump))
+        {
+            Hle.HdTextures.DumpEnabled = dump;
+            Config.ConfigManager.Game.DumpTextures = dump;
+            Config.ConfigManager.SaveGame();
+        }
+        ImGuiEx.TextDisabled(dump
+            ? $"{Hle.HdTextures.DumpedCount} written to dumps/textures. Never share dumps."
+            : "Writes each new texture once as PNG, named by hash.");
+
         if (!MenuRegistry.HasMenus) return;
         ImGui.Spacing();
         ImGui.TextUnformatted("Mod menus");

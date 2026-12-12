@@ -25,3 +25,8 @@ function New-CheckerPng {
 $root = Join-Path $PSScriptRoot "textures"
 New-CheckerPng (Join-Path $root "demo_tile_a.png") 64 ([Drawing.Color]::FromArgb(255,255,0,255)) ([Drawing.Color]::FromArgb(255,40,0,40)) 8
 New-CheckerPng (Join-Path $root "demo_tile_b.png") 64 ([Drawing.Color]::FromArgb(255,0,220,255)) ([Drawing.Color]::FromArgb(255,0,40,60)) 8
+
+# HD pack placeholder: real names are texture hashes from the in-game dump
+# (Dev Menu > Mods > Dump textures). This name matches nothing in the game.
+$hd = Join-Path $PSScriptRoot "textures-hd"
+New-CheckerPng (Join-Path $hd "ffffffffffffffff.png") 64 ([Drawing.Color]::FromArgb(255,255,160,0)) ([Drawing.Color]::FromArgb(255,60,30,0)) 8

@@ -99,6 +99,15 @@ public class GameConfig
     public bool CatalogDiscovery { get; set; }
 
     /// <summary>
+    /// Write each texture the game draws once, as PNG named by its hash, into
+    /// <c>dumps/textures/&lt;game&gt;/</c> (for HD pack authors; local only, never share dumps).
+    /// </summary>
+    public bool DumpTextures { get; set; }
+
+    /// <summary>Use the HD texture packs of active mods (off = draw the original art).</summary>
+    public bool HdTextures { get; set; } = true;
+
+    /// <summary>
     /// When true (default), watch <c>mods/</c> for texture / disc / <c>mod.json</c> changes
     /// and hot-reload asset packs without restarting. C# hooks are not recompiled.
     /// </summary>
