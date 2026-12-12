@@ -884,6 +884,13 @@ public sealed class MainActivity : Activity
     {
         var dataRoot = Path.Combine(FilesDir!.AbsolutePath, "runtime");
         AppPaths.SetRoot(dataRoot);
+        // Mod store minLauncher check: Android has no usable entry assembly version.
+        try
+        {
+            RecompOne.Runtime.Modding.Store.ModStore.LauncherVersion = PackageManager?
+                .GetPackageInfo(PackageName!, PackageInfoFlags.MatchAll)?.VersionName;
+        }
+        catch { /* unknown version: minLauncher not enforced */ }
         AndroidMods.SeedBundledSamples(this);
         AppPaths.EnsureCreated();
         ConfigManager.Load();

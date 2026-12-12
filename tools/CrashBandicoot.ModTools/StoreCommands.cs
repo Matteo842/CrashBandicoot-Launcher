@@ -45,6 +45,8 @@ static class StoreCommands
         var outPath = string.IsNullOrWhiteSpace(outArg) || outArg == "true"
             ? Path.GetFullPath($"{info.Id}-{info.Version}.zip")
             : Path.GetFullPath(outArg);
+        if (Directory.Exists(outPath))
+            outPath = Path.Combine(outPath, $"{info.Id}-{info.Version}.zip");
 
         var files = new List<(string Full, string Rel)>();
         var refused = new List<string>();
