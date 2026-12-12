@@ -17,6 +17,9 @@ static class Program
                 "scaffold" => CmdScaffold(cli),
                 "export-disc" => CmdExportDisc(cli),
                 "add-texture" => CmdAddTexture(cli),
+                "pack" => StoreCommands.Pack(cli),
+                "index-entry" => StoreCommands.IndexEntry(cli),
+                "selftest-store" => StoreSelfTest.Run(cli),
                 _ => Fail($"Unknown command '{cli.Command}'. Run without args for help."),
             };
         }
@@ -37,6 +40,14 @@ static class Program
               CrashBandicoot.ModTools export-disc --iso <ISO-path> --mod <id> [--cue <path.cue>] [--out <modsDir>]
               CrashBandicoot.ModTools add-texture --mod <id> --id <catalog-id> --png <file.png> [--out <modsDir>]
               CrashBandicoot.ModTools add-texture --mod <id> --id <catalog-id> --from-capture <png|dir> [--out <modsDir>]
+
+            Mod store (see docs/MOD_STORE_AUTHORS.md):
+              CrashBandicoot.ModTools pack --mod <mod-folder> [--out <file.zip>]
+              CrashBandicoot.ModTools index-entry --zip <file.zip> --url <https release asset URL>
+                  [--description <text>] [--category <gameplay|textures|audio|qol|tools>]
+                  [--homepage <url>] [--icon <url>] [--min-launcher 3.0] [--changelog <text>]
+                  [--platforms windows,linux,macos,android] [--author <name>]
+              CrashBandicoot.ModTools selftest-store [--keep]
 
             Defaults:
               --out  ./mods  (cwd-relative)

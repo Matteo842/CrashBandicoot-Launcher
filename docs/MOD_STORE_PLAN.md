@@ -96,3 +96,34 @@ Installs go to `mods/<id>/` (or `mods/<id>.zip`), add the id to `ActiveMods` onl
 asks, and keep a `mods/.store/<id>.json` receipt (version, sha256, source) so the store knows
 what it installed. Mods the user dropped in by hand are never touched by the store.
 If store-backend needs to change this contract it updates this section and reports it.
+
+**Implemented (store-backend).** Everything above is unchanged. Additions only (non-positional,
+so code written against the block above still compiles):
+
+```csharp
+// StoreEntry: + string Changelog { get; init; }          // text of the picked version
+// StoreItem:  + bool ManagedByStore { get; init; }       // false = mod added by hand: no Update/Uninstall
+// StoreResult<T>: + string? Warning { get; init; }       // e.g. offline, list from cache (Value valid)
+//                 + bool Ok => Error == null;
+public static class ModStore
+{
+    public const string DefaultIndexUrl;                  // raw GitHub main store/index.json
+    public static StoreResult<bool> SetActive(string id, bool active); // ModsConfigured=true, edit ActiveMods, SaveGame
+    public static string? LauncherVersion { get; set; }   // desktop: entry assembly; ANDROID HOST MUST SET (app version name), null = minLauncher not enforced
+    public static string Platform { get; }                // windows | linux | macos | android
+    public static void ForgetIndex();                     // drop in-memory index
+}
+```
+
+Behaviour notes for the UI:
+- `ListAsync(false)` uses memory, then `mods/.store/cache/index.json`, then network;
+  `ListAsync(true)` does a conditional GET (ETag) and falls back to the cache with `Warning`.
+- `InstallAsync` on an installed mod returns `Value=true` (with `Warning` if it was added by hand).
+  `UpdateAsync` returns `Value=false` + `Warning` when already up to date.
+- `Uninstall` refuses hand-added mods and mods another installed mod depends on; on success it
+  also removes the id from `ActiveMods` (so a later reinstall is not silently enabled).
+- Errors are short English sentences fit to show as-is; `"Cancelled."` on cancellation.
+- Settings: `StoreEnabled` (default true), `StoreIndexUrl` ("" = default; https, loopback http,
+  `file://` or a local path for testing).
+- Index format: `store/README.md` + `store/index.schema.json`. Authors: `docs/MOD_STORE_AUTHORS.md`.
+  Tests: `CrashBandicoot.ModTools selftest-store` (local HttpListener, synthetic zips).
