@@ -14,7 +14,7 @@ internal sealed class ModsDevMenuSection : IDevMenuSection
     public void Draw()
     {
         ImGui.TextUnformatted($"{ModLoader.LoadedMods.Count} mod(s) loaded");
-        ImGuiEx.TextDisabled("Enable mods in the launcher, then restart.");
+        ImGuiEx.TextDisabled("Enable mods or get new ones in Mods...; C# mods apply after a restart.");
         ImGui.Spacing();
 
         if (ImGui.Button("Mods...", new Vector2(-1, 0)))

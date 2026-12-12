@@ -92,6 +92,9 @@ public class GameConfig
     /// </summary>
     public string StoreIndexUrl { get; set; } = "";
 
+    /// <summary>True once the user accepted the one-time mod store notice (shown before the first install).</summary>
+    public bool ModStoreNoticeAccepted { get; set; }
+
     /// <summary>
     /// When true, log unknown VRAM Load / SPU DMA uploads once per fingerprint
     /// so catalogs can be filled without a GUI tool yet.

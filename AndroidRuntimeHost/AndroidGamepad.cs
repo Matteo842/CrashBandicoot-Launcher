@@ -143,9 +143,10 @@ static class AndroidGamepad
         NotifyConnection(connected);
     }
 
-    public static void BindDialog(Dialog dialog)
+    /// <param name="back">Optional "back one level" (Mods → Store details → list); true = handled, dialog stays.</param>
+    public static void BindDialog(Dialog dialog, Func<bool>? back = null)
     {
-        dialog.SetOnKeyListener(new DialogKeyListener());
+        dialog.SetOnKeyListener(new DialogKeyListener(back));
     }
 
     /// <summary>Pad key while the pause screen is up (UI thread).</summary>
@@ -533,11 +534,19 @@ static class AndroidGamepad
 
     sealed class DialogKeyListener : Java.Lang.Object, IDialogInterfaceOnKeyListener
     {
+        readonly Func<bool>? _back;
+
+        public DialogKeyListener(Func<bool>? back) => _back = back;
+
         public bool OnKey(IDialogInterface? dialog, Keycode keyCode, KeyEvent? e)
         {
             if (e == null || e.Action != KeyEventActions.Down || e.RepeatCount != 0)
                 return false;
-            if (!IsCancelKey(keyCode, e)) return false;
+            var cancel = IsCancelKey(keyCode, e);
+            if (!cancel && keyCode != Keycode.Back) return false;
+            if (_back?.Invoke() == true) return true;
+            // Touch / remote Back with nothing to go back to: the dialog's own cancel.
+            if (!cancel) return false;
             dialog?.Dismiss();
             return true;
         }

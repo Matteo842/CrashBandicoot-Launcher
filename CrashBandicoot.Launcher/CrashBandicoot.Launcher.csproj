@@ -128,6 +128,7 @@
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
     <Compile Remove="LauncherHost.cs" />
     <Compile Remove="Ui\NativeLauncherUi.cs" />
+    <Compile Remove="Ui\NativeLauncherUi.Store.cs" />
     <Compile Remove="Ui\KeyCaptureBox.cs" />
     <Compile Remove="Ui\NativeTheme.cs" />
     <Compile Remove="Ui\ILauncherUi.cs" />
