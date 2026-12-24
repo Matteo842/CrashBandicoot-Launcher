@@ -2147,10 +2147,11 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         var title = MakeTitle("Mods");
         card.Controls.Add(title);
 
-        // 3.0 (#131): Installed | Store tabs. No tabs at all when the store is turned off.
+        // 3.0 (#131): Installed | Store | Create tabs. No Store tab when the store is turned off.
         var storeOn = RecompOne.Runtime.Modding.Store.ModStore.StoreEnabled;
-        var tabs = storeOn ? new SheetTabStrip(["Installed", "Store"]) : null;
-        if (tabs != null) card.Controls.Add(tabs);
+        int[] pages = storeOn ? [ModsPageInstalled, ModsPageStore, ModsPageCreate] : [ModsPageInstalled, ModsPageCreate];
+        var tabs = new SheetTabStrip(storeOn ? ["Installed", "Store", "Create"] : ["Installed", "Create"]);
+        card.Controls.Add(tabs);
 
         var hint = new Label
         {
@@ -2178,11 +2179,12 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
 
         var expanded = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         StoreView? store = null;
-        var onStoreTab = false;   // Control.Visible reads false until the sheet is shown
+        CreateView? create = null;
+        var page = ModsPageInstalled;   // Control.Visible reads false until the sheet is shown
 
         void RebuildList()
         {
-            if (onStoreTab) return;
+            if (page != ModsPageInstalled) return;
             var preserved = _modChecks
                 .Where(kv => kv.Value is { IsDisposed: false })
                 .ToDictionary(kv => kv.Key, kv => kv.Value.Checked, StringComparer.OrdinalIgnoreCase);
@@ -2207,8 +2209,8 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 list.Controls.Add(new Label
                 {
                     Text = storeOn
-                        ? "(no mods found — get one from the Store tab, or open the folder and add a mod.json package)"
-                        : "(no mods found — open the folder and add a mod.json package)",
+                        ? "(no mods found — get one from the Store tab, or make your own in Create)"
+                        : "(no mods found — open the folder and add one, or make your own in Create)",
                     ForeColor = Color.FromArgb(160, NativeTheme.Sand),
                     Font = NativeTheme.MakeNunito(16),
                     Location = new Point(pad, y + 8),
@@ -2285,26 +2287,30 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         card.Controls.Add(save);
         card.Controls.Add(back);
 
-        void ShowModsTab(int index)
+        void ShowModsTab(int newPage)
         {
-            var onStore = index == 1 && store != null;
-            onStoreTab = onStore;
-            hint.Visible = list.Visible = openBtn.Visible = save.Visible = !onStore;
-            if (store != null) store.Root.Visible = onStore;
-            if (tabs != null && tabs.SelectedIndex != index) tabs.SelectedIndex = index;
-            _modsTab = index;
-            if (!onStore) RebuildList();
-            if (onStore && store != null) _ = store.LoadAsync(refresh: false);
+            page = pages.Contains(newPage) ? newPage : ModsPageInstalled;
+            hint.Visible = list.Visible = openBtn.Visible = save.Visible = page == ModsPageInstalled;
+            if (store != null) store.Root.Visible = page == ModsPageStore;
+            create!.Root.Visible = page == ModsPageCreate;
+            var index = Array.IndexOf(pages, page);
+            if (tabs.SelectedIndex != index) tabs.SelectedIndex = index;
+            _modsTab = page;
+            if (page == ModsPageInstalled) RebuildList();
+            if (page == ModsPageStore) _ = store!.LoadAsync(refresh: false);
+            if (page == ModsPageCreate) create.Open();
         }
 
         if (storeOn)
         {
-            store = new StoreView(this, () => { if (!onStoreTab) RebuildList(); }, ShowModsTab);
+            store = new StoreView(this, RebuildList, ShowModsTab);
             card.Controls.Add(store.Root);
         }
+        create = new CreateView(this, () => Emit(new { type = "getState" }));
+        card.Controls.Add(create.Root);
         // Pad/keyboard order: tabs, page content, then the footer buttons.
         var order = 0;
-        foreach (var c in new Control?[] { tabs, list, store?.Root, openBtn, save, back })
+        foreach (var c in new Control?[] { tabs, list, store?.Root, create.Root, openBtn, save, back })
             if (c != null) c.TabIndex = order++;
 
         void LayoutModsSheet()
@@ -2312,13 +2318,9 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             const int marginX = 36;
             const int footerH = 64;
             title.Location = new Point(marginX, 22);
-            var contentTop = 88;
-            if (tabs != null)
-            {
-                tabs.Location = new Point(28, Math.Max(80, title.Bottom + 4));
-                tabs.Size = new Size(Math.Min(420, Math.Max(280, card.ClientSize.Width - 56)), 40);
-                contentTop = tabs.Bottom + 10;
-            }
+            tabs.Location = new Point(28, Math.Max(80, title.Bottom + 4));
+            tabs.Size = new Size(Math.Min(210 * pages.Length, Math.Max(280, card.ClientSize.Width - 56)), 40);
+            var contentTop = tabs.Bottom + 10;
             hint.Location = new Point(marginX, contentTop);
             hint.Width = Math.Max(280, card.ClientSize.Width - marginX * 2);
             // #233: hint wraps on narrow windows; grow it and push the list down.
@@ -2331,10 +2333,10 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 Math.Max(320, card.ClientSize.Width - 56),
                 Math.Max(160, card.ClientSize.Height - listTop - footerH - 16));
 
-            if (store != null)
-                store.Root.Bounds = new Rectangle(28, contentTop,
-                    Math.Max(320, card.ClientSize.Width - 56),
-                    Math.Max(160, card.ClientSize.Height - contentTop - footerH - 16));
+            create.Root.Bounds = new Rectangle(28, contentTop,
+                Math.Max(320, card.ClientSize.Width - 56),
+                Math.Max(160, card.ClientSize.Height - contentTop - footerH - 16));
+            if (store != null) store.Root.Bounds = create.Root.Bounds;
 
             int by = card.ClientSize.Height - footerH + 8;
             openBtn.Location = new Point(marginX, by);
@@ -2344,21 +2346,17 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             RebuildList();
         }
 
-        _sheetBack = () => onStoreTab && store != null && store.Back();
+        _sheetBack = () => page == ModsPageStore && store!.Back();
         _modsStateChanged = () =>
         {
-            if (_activeSheet == card && !onStoreTab) RebuildList();
+            if (_activeSheet == card) RebuildList();
         };
 
         // #233: the AutoSize title box reaches past y 88 and painted over the hint; send it behind everything.
         title.SendToBack();
         card.Resize += (_, _) => LayoutModsSheet();
-        if (tabs != null)
-        {
-            tabs.SelectedIndex = Math.Clamp(_modsTab, 0, 1);
-            tabs.SelectedIndexChanged += (_, _) => ShowModsTab(tabs.SelectedIndex);
-        }
-        ShowModsTab(storeOn ? Math.Clamp(_modsTab, 0, 1) : 0);
+        tabs.SelectedIndexChanged += (_, _) => ShowModsTab(pages[tabs.SelectedIndex]);
+        ShowModsTab(_modsTab);
         OpenSheetFill(card);
         LayoutModsSheet();
         Emit(new { type = "getState" });
@@ -2366,7 +2364,9 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         if (store != null) _ = store.LoadAsync(refresh: false);
     }
 
-    /// <summary>Last Mods tab (0 Installed, 1 Store) for this launcher session.</summary>
+    const int ModsPageInstalled = 0, ModsPageStore = 1, ModsPageCreate = 2;
+
+    /// <summary>Last Mods page (ModsPage…) for this launcher session.</summary>
     int _modsTab;
 
     List<ModListEntry> ParseModEntries()

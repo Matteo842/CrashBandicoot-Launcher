@@ -19,7 +19,9 @@ sealed partial class LauncherWindow
     /// <summary>Back one level inside the open sheet (Store details → list). True = handled.</summary>
     Func<bool>? _sheetBack;
 
-    /// <summary>Last Mods tab (0 Installed, 1 Store) while the launcher runs.</summary>
+    const int ModsPageInstalled = 0, ModsPageStore = 1, ModsPageCreate = 2;
+
+    /// <summary>Last Mods page (ModsPage…) while the launcher runs.</summary>
     int _modsTab;
 
     sealed class StorePage

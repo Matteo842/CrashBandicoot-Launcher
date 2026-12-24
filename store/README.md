@@ -21,8 +21,8 @@ pack, host and submit a mod.
   redistribute game files are not listed.
 - Every entry must carry `"noGameData": true`. The launcher ignores entries without it.
 - Download URLs must be `https://`. The file must be a `.zip` made with
-  `CrashBandicoot.ModTools pack`, and its `sha256` and `size` must match exactly:
-  the launcher deletes a download whose checksum or size differs.
+  the launcher's **Mods → Create** page or `CrashBandicoot.ModTools pack`, and its `sha256`
+  and `size` must match exactly: the launcher deletes a download whose checksum or size differs.
 - `id` must equal the `id` in the mod's `mod.json`.
 - A released version's file never changes. To fix a mod, publish a new version
   and add it to `versions`.

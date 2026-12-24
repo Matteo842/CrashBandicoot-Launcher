@@ -20,7 +20,16 @@ listed. The `pack` command refuses the file types above, and the launcher refuse
 install a zip that contains them. Every index entry carries `"noGameData": true`: by
 submitting, you state that this is true.
 
+You need no developer tools: the launcher for Windows, Linux and macOS has a page for
+this, **Mods → Create**. The same steps on the [command line](#without-the-launcher-command-line)
+are for scripts and build servers.
+
 ## 1. Make the mod
+
+In **Mods → Create**, fill in the name and your name, choose the type and press **Create**.
+The launcher makes `mods/<id>/` with a valid `mod.json`. A code mod also gets a small C#
+file that already works and shows where to start. The new mod appears in
+**Installed**, turned off: turn it on, save and restart the game to try it.
 
 A mod is a folder with a `mod.json`:
 
@@ -39,20 +48,19 @@ A mod is a folder with a `mod.json`:
 - `version`: `major.minor.patch`. Raise it for every release.
 - `dependencies`: ids of other store mods yours needs. The store installs them first.
 
-Put C# files (`*.cs`) next to `mod.json`; see the sample mods in `examples/mods/`.
-`CrashBandicoot.ModTools scaffold --id my-mod` creates an empty folder to start from.
-Test it by copying the folder into `mods/` next to the game and enabling it in the
-launcher's Mods page.
+Put C# files (`*.cs`) next to `mod.json`; see the sample mods in `examples/mods/` and
+[MODDING.md](MODDING.md).
 
 ## 2. Pack it
 
-```
-CrashBandicoot.ModTools pack --mod path/to/my-mod
-```
+In **Mods → Create**, under *Pack*, choose your mod (or **Other folder…** when you keep it
+elsewhere), set the version and press **Pack**. The version is also saved in `mod.json`.
 
-This writes `my-mod-1.0.0.zip` and prints its size and `sha256`. Packing is
-deterministic: the same files always give the same zip and the same checksum. Hidden
-files, `bin/`, `obj/` and `.git/` are left out; game-data files stop the pack.
+This writes `my-mod-1.0.0.zip` in the folder you choose and shows its size and `sha256`.
+Packing is deterministic: the same files always give the same zip and the same checksum.
+Hidden files, `bin/`, `obj/` and `.git/` are left out. Game-data files stop the pack, also
+when they were renamed. Mods that the store installed cannot be packed: they are someone
+else's work.
 
 ## 3. Host it on your own GitHub release
 
@@ -67,8 +75,8 @@ matching and the launcher would refuse the download. Publish a new version inste
 
 ## 4. Submit it
 
-Open the [Submit a mod](https://github.com/Matteo842/CrashBandicoot-Launcher/issues/new?template=submit-mod.yml)
-form, paste the download link and fill in the rest. A bot downloads the zip, checks it and
+Press **Open the submission form** in **Mods → Create**, or open the [Submit a mod](https://github.com/Matteo842/CrashBandicoot-Launcher/issues/new?template=submit-mod.yml)
+form here. Paste the download link and fill in the rest. A bot downloads the zip, checks it and
 answers in the issue within a few minutes. If it reports a problem, fix it and edit the form:
 the check runs again. When it passes, a maintainer looks at the mod and accepts it; it then
 appears in the store. The maintainer checks the entry and the no-game-data rule, not every
@@ -79,9 +87,23 @@ For a new version, make a new release and use the same form again. The `id` must
 same, the `version` must be new, and the release must be on the same GitHub account.
 Older versions stay listed for launchers that are too old for the new one.
 
-That is all. The rest of this page is for authors who prefer to write the entry by hand.
+That is all. The rest of this page is for authors who prefer the command line or write the
+entry by hand.
 
-## 5. By hand: make the index entry
+## Without the launcher: command line
+
+`CrashBandicoot.ModTools` is not part of the releases: run it from the source code with
+`dotnet run --project tools/CrashBandicoot.ModTools -- <command>`. It packs with the same
+code as the launcher, so the zip and its checksum are the same.
+
+```
+CrashBandicoot.ModTools scaffold --id my-mod --name "My Mod"
+CrashBandicoot.ModTools pack --mod path/to/my-mod [--out <file.zip or folder>] [--version 1.0.0]
+```
+
+`scaffold` makes an asset pack without C# in `./mods/`. `--version` is saved in `mod.json`.
+
+## By hand: make the index entry
 
 ```
 CrashBandicoot.ModTools index-entry --zip my-mod-1.0.0.zip ^

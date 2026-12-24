@@ -757,7 +757,7 @@ public sealed partial class NativeLauncherUi
         {
             var item = StoreUi.Find(id) ?? _items?.FirstOrDefault(i => i.Entry.Id == id);
             if (item == null) return;
-            _showTab(1);
+            _showTab(ModsPageStore);
             OpenDetails(item);
         }
     }

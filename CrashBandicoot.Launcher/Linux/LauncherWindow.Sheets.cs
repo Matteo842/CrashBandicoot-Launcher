@@ -537,9 +537,12 @@ sealed partial class LauncherWindow
         var enabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var expanded = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        // 3.0 (#131): Installed | Store tabs; no tabs at all when the store is turned off.
+        // 3.0 (#131): Installed | Store | Create tabs; no Store tab when the store is turned off.
         var storeOn = RecompOne.Runtime.Modding.Store.ModStore.StoreEnabled;
-        var tabs = storeOn ? new SheetTabs(["Installed", "Store"], Math.Clamp(_modsTab, 0, 1)) : null;
+        int[] pages = storeOn ? [ModsPageInstalled, ModsPageStore, ModsPageCreate] : [ModsPageInstalled, ModsPageCreate];
+        var tabs = new SheetTabs(storeOn ? ["Installed", "Store", "Create"] : ["Installed", "Create"],
+            Math.Max(0, Array.IndexOf(pages, _modsTab)));
+        CreatePage? create = null;
         StorePage? store = null;
 
         var list = new StackPanel { Margin = new Thickness(0, 0, 14, 8) };
@@ -569,9 +572,10 @@ sealed partial class LauncherWindow
         List<Control> AllNav()
         {
             var nav = new List<Control>();
-            if (tabs != null) nav.Add(tabs);
+            nav.Add(tabs);
             nav.AddRange(listNav);
             if (store != null) nav.AddRange(store.Nav);
+            if (create != null) nav.AddRange(create.Nav);
             nav.AddRange([openBtn, save, back]);
             return nav;
         }
@@ -607,8 +611,8 @@ sealed partial class LauncherWindow
             {
                 list.Children.Add(WithMargin(
                     BodyText(storeOn
-                        ? "(no mods found — get one from the Store tab, or open the folder and add a mod.json package)"
-                        : "(no mods found — open the folder and add a mod.json package)", 16, 160),
+                        ? "(no mods found — get one from the Store tab, or make your own in Create)"
+                        : "(no mods found — open the folder and add one, or make your own in Create)", 16, 160),
                     new Thickness(10, 12, 10, 0)));
             }
 
@@ -660,7 +664,7 @@ sealed partial class LauncherWindow
                         var upd = new ThemeButton("Update", primary: true, width: 96) { Height = 30, Margin = new Thickness(0, -4, 0, 0) };
                         upd.Click += (_, _) =>
                         {
-                            tabs!.SelectedIndex = 1;
+                            tabs.SelectedIndex = Array.IndexOf(pages, ModsPageStore);
                             store.OpenById(id);
                         };
                         right.Children.Add(upd);
@@ -705,14 +709,11 @@ sealed partial class LauncherWindow
         var title = SheetTitle("Mods");
         DockPanel.SetDock(title, Dock.Top);
         dock.Children.Add(title);
-        if (tabs != null)
-        {
-            tabs.Margin = new Thickness(28, -6, 28, 12);
-            tabs.Width = 420;
-            tabs.HorizontalAlignment = HorizontalAlignment.Left;
-            DockPanel.SetDock(tabs, Dock.Top);
-            dock.Children.Add(tabs);
-        }
+        tabs.Margin = new Thickness(28, -6, 28, 12);
+        tabs.Width = 210 * pages.Length;
+        tabs.HorizontalAlignment = HorizontalAlignment.Left;
+        DockPanel.SetDock(tabs, Dock.Top);
+        dock.Children.Add(tabs);
         var hint = Hint("Drop mods into the mods folder next to the program. Enable/disable here; restart the game to apply hooks. Asset packs can hot-reload in-game.", 14);
         hint.Margin = new Thickness(36, 0, 36, 14);
         var installedPage = new DockPanel();
@@ -737,18 +738,22 @@ sealed partial class LauncherWindow
             body.Children.Add(store.Root);
         }
 
+        create = new CreatePage(this, () => Rebuild(null));
+        body.Children.Add(create.Root);
+
         void ShowModsTab(int index)
         {
-            var onStore = index == 1 && store != null;
-            installedPage.IsVisible = openBtn.IsVisible = save.IsVisible = !onStore;
-            if (store != null) store.Root.IsVisible = onStore;
-            _modsTab = index;
-            if (onStore) _ = store!.LoadAsync(refresh: false);
+            var page = pages[index];
+            installedPage.IsVisible = openBtn.IsVisible = save.IsVisible = page == ModsPageInstalled;
+            if (store != null) store.Root.IsVisible = page == ModsPageStore;
+            create.Root.IsVisible = page == ModsPageCreate;
+            _modsTab = page;
+            if (page == ModsPageStore) _ = store!.LoadAsync(refresh: false);
+            if (page == ModsPageCreate) create.Open();
         }
 
-        if (tabs != null)
-            tabs.SelectedIndexChanged += (_, _) => ShowModsTab(tabs.SelectedIndex);
-        ShowModsTab(tabs?.SelectedIndex ?? 0);
+        tabs.SelectedIndexChanged += (_, _) => ShowModsTab(tabs.SelectedIndex);
+        ShowModsTab(tabs.SelectedIndex);
         Rebuild(null);
 
         var card = MakeCard(double.NaN, dock);
