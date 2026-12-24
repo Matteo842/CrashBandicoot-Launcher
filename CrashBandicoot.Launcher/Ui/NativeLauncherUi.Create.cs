@@ -21,7 +21,7 @@ public sealed partial class NativeLauncherUi
         readonly ModCreator _m;
         public readonly DoubleBufferedPanel Root;
 
-        readonly TextBox _name, _id, _author, _version, _outFolder;
+        readonly TextBox _name, _author, _version, _outFolder;
         readonly ComboBox _kind, _mod;
         readonly Button _create, _openCreated, _browseMod, _browseOut, _pack, _showZip, _form;
         readonly NoteList _createNotes, _packNotes;
@@ -39,13 +39,11 @@ public sealed partial class NativeLauncherUi
 
             Heading(ModCreator.CreateTitle, ModCreator.CreateText);
             _name = Box(64);
-            _id = Box(64);
             _author = Box(64);
             _kind = Combo();
             _kind.Items.AddRange([.. ModCreator.KindLabels]);
             Field("Name", _name, 380);
-            Field("Id", _id, 380);
-            Field("Author", _author, 380);
+            Field(ModCreator.AuthorLabel, _author, 380);
             Field("Type", _kind, 380);
             _create = Btn("Create", primary: true, 160, Create);
             _openCreated = Btn("Open folder", primary: false, 160, () => OpenPath(_m.CreatedFolder, select: false));
@@ -75,15 +73,7 @@ public sealed partial class NativeLauncherUi
             Buttons(_form);
             Gap(8);
 
-            _name.TextChanged += (_, _) =>
-            {
-                if (_syncing) return;
-                _m.Name = _name.Text;
-                _syncing = true;
-                _id.Text = _m.Id;
-                _syncing = false;
-            };
-            _id.TextChanged += (_, _) => { if (!_syncing) _m.Id = _id.Text; };
+            _name.TextChanged += (_, _) => { if (!_syncing) _m.Name = _name.Text; };
             _author.TextChanged += (_, _) => { if (!_syncing) _m.Author = _author.Text; };
             _version.TextChanged += (_, _) => { if (!_syncing) _m.Version = _version.Text; };
             _kind.SelectedIndexChanged += (_, _) => { if (!_syncing) _m.Kind = _kind.SelectedIndex; };
@@ -115,7 +105,6 @@ public sealed partial class NativeLauncherUi
             if (Root.IsDisposed) return;
             _syncing = true;
             Set(_name, _m.Name);
-            Set(_id, _m.Id);
             Set(_author, _m.Author);
             Set(_version, _m.Version);
             _kind.SelectedIndex = _m.Kind;

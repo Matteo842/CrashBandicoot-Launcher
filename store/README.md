@@ -23,7 +23,9 @@ pack, host and submit a mod.
 - Download URLs must be `https://`. The file must be a `.zip` made with
   the launcher's **Mods → Create** page or `CrashBandicoot.ModTools pack`, and its `sha256`
   and `size` must match exactly: the launcher deletes a download whose checksum or size differs.
-- `id` must equal the `id` in the mod's `mod.json`.
+- `id` and `author` must equal those in the mod's `mod.json`. For a new mod, `author` is the
+  GitHub account that holds the release and `id` starts with that account and a dot
+  (`some-one.my-mod`). The checks enforce it, so ids cannot clash and authors cannot be faked.
 - A released version's file never changes. To fix a mod, publish a new version
   and add it to `versions`.
 
@@ -119,9 +121,9 @@ of it may stay listed):
 
 | Field | Type | Required | Meaning |
 |-------|------|----------|---------|
-| `id` | string | yes | Same as `mod.json` `id`. Letters, digits, `.`, `_`, `-`; starts with a letter or digit; at most 64 characters. Installed to `mods/<id>/`. |
+| `id` | string | yes | Same as `mod.json` `id`: GitHub account, dot, mod name. Letters, digits, `.`, `_`, `-`; starts with a letter or digit; at most 64 characters. Installed to `mods/<id>/`. |
 | `name` | string | yes | Display name. |
-| `author` | string | yes | Author name (GitHub user name is fine). |
+| `author` | string | yes | GitHub user name of the account that holds the release. |
 | `description` | string | no | Short text shown in the store. |
 | `category` | string | no | `gameplay`, `textures`, `audio`, `qol`, `tools`, ... Default `gameplay`. |
 | `kind` | string | no | `code` (contains C#) or `assets` (no C#). Default `code`. The launcher warns that `code` mods run code on the user's machine. |

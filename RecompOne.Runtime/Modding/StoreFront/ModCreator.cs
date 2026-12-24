@@ -22,7 +22,9 @@ public sealed class ModCreator
 {
     public const string CreateTitle = "1. Create";
     public const string CreateText =
-        "Makes a new folder in mods/ with everything a mod needs to start. Existing mods are never changed.";
+        "Makes a new folder in mods/ with everything a mod needs to start. Existing mods are never changed. " +
+        "Your GitHub name is shown as the author: to publish the mod, use the account that will hold its release.";
+    public const string AuthorLabel = "GitHub name";
     public static readonly string[] KindLabels = ["Code mod (C#)", "Textures"];
 
     public const string PackTitle = "2. Pack";
@@ -43,32 +45,9 @@ public sealed class ModCreator
 
     // ---- Create ----
 
-    string _name = "", _id = "";
-    bool _idTyped;
+    public string Name { get; set; } = "";
 
-    public string Name
-    {
-        get => _name;
-        set
-        {
-            _name = value ?? "";
-            if (!_idTyped) _id = ModScaffold.SuggestId(_name);
-        }
-    }
-
-    /// <summary>Follows <see cref="Name"/> until the user types one; emptying the box follows it again.</summary>
-    public string Id
-    {
-        get => _id;
-        set
-        {
-            var v = value ?? "";
-            if (v == _id) return;
-            _id = v;
-            _idTyped = v.Trim().Length > 0;
-        }
-    }
-
+    /// <summary>GitHub user name. The id is made from it and <see cref="Name"/>; nobody types an id.</summary>
     public string Author { get; set; } = "";
 
     /// <summary>Index in <see cref="KindLabels"/>.</summary>
@@ -83,13 +62,25 @@ public sealed class ModCreator
     public bool Create()
     {
         CreatedFolder = null;
-        if (_name.Trim().Length == 0)
+        if (Name.Trim().Length == 0)
         {
             CreateNotes = [new(NoteTone.Error, "Give the mod a name first.")];
             return false;
         }
+        if (ModScaffold.GitHubName(Author) is not { } account)
+        {
+            CreateNotes = [new(NoteTone.Error, "Enter your GitHub user name: letters, digits and '-', as in github.com/your-name.")];
+            return false;
+        }
+        Author = account;
+        var id = ModScaffold.StoreId(account, Name);
+        if (Directory.Exists(Path.Combine(AppPaths.ModsDir, id)))
+        {
+            CreateNotes = [new(NoteTone.Error, $"You already have a mod with this name (mods/{id}). Choose another name.")];
+            return false;
+        }
         var template = Kind == 1 ? ModTemplate.Textures : ModTemplate.Code;
-        var r = ModScaffold.Create(AppPaths.ModsDir, new ScaffoldRequest(_id, _name, Author, template));
+        var r = ModScaffold.Create(AppPaths.ModsDir, new ScaffoldRequest(id, Name, account, template));
         if (!r.Ok)
         {
             CreateNotes = [new(NoteTone.Error, r.Error!)];
@@ -107,12 +98,11 @@ public sealed class ModCreator
                   + "docs/MODDING.md, \"HD textures\", says how to find it. Only textures you drew yourself can be published."),
         };
         if (StoreUi.Find(r.Info.Id) != null)
-            notes.Add(new(NoteTone.Warning, "The store already has a mod with this id. To publish yours, use another id."));
+            notes.Add(new(NoteTone.Warning, "The store already has this mod from this GitHub account. A new mod needs another name."));
         CreateNotes = notes;
 
         // Ready for the next mod, and the new one is selected below.
-        _name = _id = "";
-        _idTyped = false;
+        Name = "";
         RefreshChoices();
         Select(r.Folder);
         return true;
@@ -150,7 +140,8 @@ public sealed class ModCreator
         Selected = Choices.ToList().FindIndex(c => SameFolder(c.Folder, before?.Folder));
         if (Selected < 0) Select(0);
         if (Author.Length == 0)
-            Author = Choices.Select(c => c.Installed ? ReadInfo(c.Folder)?.Author ?? "" : "").FirstOrDefault(a => a.Length > 0) ?? "";
+            Author = Choices.Select(c => c.Installed ? ModScaffold.GitHubName(ReadInfo(c.Folder)?.Author) : null)
+                .FirstOrDefault(a => a != null) ?? "";
     }
 
     public void Select(int index)

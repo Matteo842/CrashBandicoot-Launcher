@@ -6,7 +6,7 @@ Sample mods live in [`examples/mods/`](../examples/mods/) (`auto-spin`, `disc-ov
 
 ## Start a mod
 
-In the launcher (Windows, Linux, macOS) open **MODS → Create**, type a name and press **Create**. It makes `mods/<id>/` with a valid `mod.json`:
+In the launcher (Windows, Linux, macOS) open **MODS → Create**, type a name and your GitHub user name and press **Create**. The id is made from both (`your-name.my-mod`). It makes `mods/<id>/` with a valid `mod.json`:
 
 - **Code mod (C#)**: plus a small commented C# file that compiles as it is;
 - **Textures**: plus `textures-hd/` (declared in `assets.hdTextures`) and `textures/`.

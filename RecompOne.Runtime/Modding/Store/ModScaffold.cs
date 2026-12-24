@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -60,6 +61,34 @@ public static class ModScaffold
         return id.Length == 0 || ModPackager.IsValidId(id) ? id : id + "-mod";
     }
 
+    /// <summary>
+    /// "@Matteo842" or a profile link → "Matteo842". Null when it cannot be a GitHub user name.
+    /// </summary>
+    public static string? GitHubName(string? text)
+    {
+        var s = (text ?? "").Trim();
+        foreach (var prefix in new[] { "https://", "http://", "www.", "github.com/", "@" })
+            if (s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) s = s[prefix.Length..];
+        s = s.TrimEnd('/');
+        return s.Length is > 0 and <= 39 && s[0] != '-' && s.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ? s : null;
+    }
+
+    /// <summary>
+    /// Id of a mod made in the launcher: GitHub name and mod name, "matteo842.auto-spin". GitHub names
+    /// are unique and have no dot, so two authors can never get the same id. No server has to hand it out.
+    /// </summary>
+    public static string StoreId(string gitHubName, string modName)
+    {
+        var slug = SuggestId(modName);
+        if (slug.Length == 0)   // a name without Latin letters: a short code that stays the same for that name
+            slug = "mod-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(OneLine(modName))))[..8];
+        var id = IdPrefix(gitHubName) + slug;
+        return id.Length <= 64 ? id : id[..64].TrimEnd('-', '.');
+    }
+
+    /// <summary>What the id of every mod of this GitHub account starts with.</summary>
+    public static string IdPrefix(string gitHubName) => gitHubName.ToLowerInvariant() + ".";
+
     public static ScaffoldResult Create(string modsDir, ScaffoldRequest request)
     {
         var id = (request.Id ?? "").Trim();
@@ -112,8 +141,11 @@ public static class ModScaffold
                 Directory.CreateDirectory(Path.Combine(folder, sub));
             if (request.Template == ModTemplate.Code)
             {
-                codeFile = Path.Combine(folder, ClassName(id) + ".cs");
-                File.WriteAllText(codeFile, StarterCode(id, name));
+                // "matteo842.auto-spin": the class is AutoSpinMod, without the account.
+                var prefix = GitHubName(request.Author) is { } account ? IdPrefix(account) : null;
+                var className = ClassName(prefix != null && id.StartsWith(prefix, StringComparison.Ordinal) ? id[prefix.Length..] : id);
+                codeFile = Path.Combine(folder, className + ".cs");
+                File.WriteAllText(codeFile, StarterCode(id, name, className));
             }
             File.WriteAllText(Path.Combine(folder, "mod.json"),
                 JsonSerializer.Serialize(info, request.Template == ModTemplate.AssetPack ? _full : _compact) + Environment.NewLine);
@@ -145,7 +177,7 @@ public static class ModScaffold
         return name == "IMod" ? "MyIMod" : name;   // IMod is the interface itself
     }
 
-    static string StarterCode(string id, string name) => $$"""
+    static string StarterCode(string id, string name, string className) => $$"""
         using RecompOne.Runtime.Events;
         using RecompOne.Runtime.Hardware;
         using RecompOne.Runtime.Modding;
@@ -155,7 +187,7 @@ public static class ModScaffold
         // The game compiles every .cs file in this folder when it starts.
         // If the code has an error, the mod is not loaded and logs/last-run.txt says why.
         // Guide, events and hooks: {{GuideUrl}}
-        public sealed class {{ClassName(id)}} : IMod
+        public sealed class {{className}} : IMod
         {
             // Called once, when the game has loaded the mod.
             public void OnLoad()

@@ -19,6 +19,14 @@ static partial class StoreSelfTest
         Check(ModScaffold.SuggestId("CON") == "con-mod" && ModScaffold.SuggestId("日本") == ""
               && ModPackager.IsValidId(ModScaffold.SuggestId(new string('x', 90))), "id: device name, no usable letter, too long");
 
+        Check(ModScaffold.GitHubName(" @Mat-842 ") == "Mat-842" && ModScaffold.GitHubName("https://github.com/Mat-842/") == "Mat-842"
+              && new[] { null, "", "Crash.Fan", "a b", "-x", "a/b", "é", new string('a', 40) }.All(n => ModScaffold.GitHubName(n) == null),
+            "GitHub name read or refused");
+        Check(ModScaffold.StoreId("Mat-842", "Auto Spin!") == "mat-842.auto-spin", "id from account and name");
+        Check(ModScaffold.StoreId("a", "日本") is var jp && jp.StartsWith("a.mod-") && jp == ModScaffold.StoreId("a", "日本")
+              && jp != ModScaffold.StoreId("a", "東京") && ModPackager.IsValidId(jp), "name without Latin letters still gives an id");
+        Check(ModPackager.IsValidId(ModScaffold.StoreId(new string('a', 39), new string('x', 80))), "longest account and name fit");
+
         ScaffoldResult Make(string id, string name, ModTemplate t = ModTemplate.Code) =>
             ModScaffold.Create(mods, new ScaffoldRequest(id, name, "Zoë \"Z\"", t));
 
@@ -52,15 +60,16 @@ static partial class StoreSelfTest
         Directory.CreateDirectory(outB);
         var codeDir = Path.Combine(mods, "code-mod");
         var api = ModPackager.Pack(codeDir, new PackOptions { OutFolder = outA });
-        Check(api is { Ok: true, FileCount: 2, Kind: "code", Version: "1.0.0" } && api.Warnings.Count == 0
+        Check(api is { Ok: true, FileCount: 2, Kind: "code", Version: "1.0.0" } && api.Warnings.Single().Contains("GitHub user name")
               && Path.GetFileName(api.ZipPath) == "code-mod-1.0.0.zip", "pack a new mod", api.Error);
+        // This one has an author that is not a GitHub name; a page-made mod has nothing to warn about (below).
         int exit = StoreCommandsQuiet("pack", "--mod", codeDir, "--out", outB);
         var toolZip = Path.Combine(outB, "code-mod-1.0.0.zip");
         Check(exit == 0 && File.Exists(toolZip) && File.ReadAllBytes(toolZip).AsSpan().SequenceEqual(File.ReadAllBytes(api.ZipPath)),
             "the tool and the API make the same zip");
         foreach (var f in Directory.GetFiles(codeDir)) File.SetLastWriteTimeUtc(f, new DateTime(2020, 1, 1));
         var again = ModPackager.Pack(codeDir, new PackOptions { OutFolder = outA });
-        Check(again.Sha256 == api.Sha256 && again.Warnings.Count == 0, "packing again gives the same sha256");
+        Check(again.Sha256 == api.Sha256 && again.Warnings.Count == 1, "packing again gives the same sha256");
         Check(ModPackager.VerifyInstallable(api.ZipPath, "code-mod") == null, "the installer takes the zip");
 
         // Version: only its value changes in mod.json, comments and unknown fields stay.
@@ -122,15 +131,23 @@ static partial class StoreSelfTest
         var page = new ModCreator();
         page.RefreshChoices();
         Check(page.Choices.Any(c => c.Id == "code-mod") && page.Choices.All(c => c.Id is not ("alpha" or "lib-core"))
-              && page.Author == "Zoë \"Z\"", "lists hand-made mods only, author remembered");
+              && ModScaffold.GitHubName(page.Author) == page.Author, "lists hand-made mods only, a name that is not a GitHub one is not suggested");
         Check(!page.Create() && page.CreateNotes[0].Tone == NoteTone.Error, "create without a name explained");
         page.Name = "Page Mod";
-        Check(page.Id == "page-mod", "id follows the name");
-        page.Id = "my-id";
-        page.Name = "Page Mod 2";
-        Check(page.Id == "my-id", "typed id is kept");
-        Check(page.Create() && page.CreatedFolder == Path.Combine(mods, "my-id") && page.Current?.Id == "my-id" && page.Name == "",
-            "created with the store off, selected for packing", page.CreateNotes[0].Text);
+        page.Author = "";
+        Check(!page.Create() && page.CreateNotes[0].Text.Contains("GitHub"), "create without a GitHub name explained");
+        page.Author = "@Test-User";
+        const string pageId = "test-user.page-mod";
+        Check(page.Create() && page.CreatedFolder == Path.Combine(mods, pageId) && page.Current?.Id == pageId && page.Name == ""
+              && page.Author == "Test-User" && ModPackager.ReadInfo(page.CreatedFolder!) is { Id: pageId, Author: "Test-User" }
+              && File.Exists(Path.Combine(page.CreatedFolder!, "PageMod.cs")),
+            "created with the store off, id made by itself, selected for packing", page.CreateNotes[0].Text);
+        page.Name = "Page  mod";
+        Check(!page.Create() && page.CreateNotes[0].Text.Contains("already have"), "same name twice explained");
+        page.Name = "";
+        var next = new ModCreator();
+        next.RefreshChoices();
+        Check(ModScaffold.GitHubName(next.Author) != null, "GitHub name filled in from an earlier mod");
         page.OutFolder = Path.Combine(root, "out-page");
         page.Version = "1.1.0";
         using (var done = new ManualResetEventSlim())
@@ -138,10 +155,11 @@ static partial class StoreSelfTest
             page.PackDone = done.Set;
             bool started = page.StartPack();
             Check(started && done.Wait(30_000) && page.PackNotes[0].Tone == NoteTone.Ok && File.Exists(page.ZipPath)
-                  && Path.GetFileName(page.ZipPath) == "my-id-1.1.0.zip", "packed from the page", page.PackNotes.FirstOrDefault()?.Text);
+                  && Path.GetFileName(page.ZipPath) == pageId + "-1.1.0.zip"
+                  && page.PackNotes.All(n => n.Tone != NoteTone.Warning), "packed from the page, no warnings", page.PackNotes.FirstOrDefault()?.Text);
         }
         page.RefreshChoices();
-        Check(page.Current is { Id: "my-id", Version: "1.1.0" } && page.ZipPath != null, "refresh keeps the selection and the result");
+        Check(page.Current is { Id: pageId, Version: "1.1.0" } && page.ZipPath != null, "refresh keeps the selection and the result");
         page.AddFolder(outA);
         Check(page.PackNotes[0].Tone == NoteTone.Error && page.Choices.All(c => c.Installed), "folder without mod.json explained");
         page.AddFolder(alpha);

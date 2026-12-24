@@ -29,7 +29,7 @@ sealed partial class LauncherWindow
         public readonly List<Control> Nav = [];
 
         readonly StackPanel _body = new() { Margin = new Thickness(0, 0, 14, 8) };
-        readonly TextBox _name, _id, _author, _version;
+        readonly TextBox _name, _author, _version;
         readonly ComboBox _kind, _mod;
         readonly ThemeButton _openCreated, _browseMod, _browseOut, _pack, _showZip;
         readonly TextBlock _outFolder;
@@ -52,8 +52,7 @@ sealed partial class LauncherWindow
 
             Heading(ModCreator.CreateTitle, ModCreator.CreateText);
             Field("Name", _name = Box(64));
-            Field("Id", _id = Box(64));
-            Field("Author", _author = Box(64));
+            Field(ModCreator.AuthorLabel, _author = Box(64));
             _kind = MakeCombo(ModCreator.KindLabels.Select((t, i) => (i, t)).ToArray(), _m.Kind);
             Field("Type", _kind);
             var create = Btn("Create", true, 160, Create);
@@ -85,16 +84,7 @@ sealed partial class LauncherWindow
             _body.Children.Add(Row(Btn("Open the submission form", true, 270,
                 () => _ = _w.Launcher.LaunchUriAsync(new Uri(ModCreator.SubmitUrl)))));
 
-            _name.TextChanged += (_, _) =>
-            {
-                if (_syncing) return;
-                _m.Name = _name.Text ?? "";
-                _syncing = true;
-                Set(_id, _m.Id);
-                _syncing = false;
-            };
-            // Avalonia may raise TextChanged after Set returned: ModCreator ignores an unchanged id.
-            _id.TextChanged += (_, _) => { if (!_syncing) _m.Id = _id.Text ?? ""; };
+            _name.TextChanged += (_, _) => { if (!_syncing) _m.Name = _name.Text ?? ""; };
             _author.TextChanged += (_, _) => { if (!_syncing) _m.Author = _author.Text ?? ""; };
             _version.TextChanged += (_, _) => { if (!_syncing) _m.Version = _version.Text ?? ""; };
             _kind.SelectionChanged += (_, _) => { if (!_syncing && _kind.SelectedIndex >= 0) _m.Kind = _kind.SelectedIndex; };
@@ -118,7 +108,6 @@ sealed partial class LauncherWindow
         {
             _syncing = true;
             Set(_name, _m.Name);
-            Set(_id, _m.Id);
             Set(_author, _m.Author);
             Set(_version, _m.Version);
             _kind.SelectedIndex = _m.Kind;

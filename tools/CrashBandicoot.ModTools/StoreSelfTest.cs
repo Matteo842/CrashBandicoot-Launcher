@@ -539,6 +539,31 @@ static partial class StoreSelfTest
         StoreValidator.AllowLoopback = false;
         Check((await Submit(Form(s.Base + "sub.zip"), one)).Json == null, "link that is not a GitHub release refused");
         Check((await Submit(Form("https://github.com/a/b/raw/main/x.zip"), one)).Json == null, "GitHub link outside releases refused");
+        var other = await Submit(Form("https://github.com/victim/b/releases/download/v1/x.zip"), one);
+        Check(other.Json == null && other.Rep.ToString().Contains("account 'victim'"), "form sent from another account refused", other.Rep.ToString());
+
+        Console.WriteLine("author and id");
+        async Task Identity(string what, string id, string author, string account, string? error, bool listed = false)
+        {
+            var hex = new string('a', 64);
+            string Index(params string[] versions) => IndexText(new
+            {
+                id, name = "N", author, noGameData = true,
+                versions = versions.Select(v => new
+                {
+                    version = v,
+                    downloads = new[] { new { url = $"https://github.com/{account}/r/releases/download/{v}/m.zip", sha256 = hex, size = 1 } },
+                }),
+            });
+            var rep = new StoreValidator.Report();
+            await StoreValidator.CheckAsync(listed ? Index("1.1.0", "1.0.0") : Index("1.0.0"), listed ? Index("1.0.0") : IndexText(), offline: true, rep);
+            Check(error == null ? rep.Ok : !rep.Ok && rep.ToString().Contains(error), what, rep.ToString());
+        }
+        await Identity("account as author and in the id passes", "some-one.mod", "Some-One", "some-one", null);
+        await Identity("another author name refused", "some-one.mod", "Famous", "some-one", "the author is 'Famous'");
+        await Identity("id without the account refused", "mod", "some-one", "some-one", "must start with 'some-one.'");
+        await Identity("id of another account refused", "famous.mod", "some-one", "some-one", "must start with 'some-one.'");
+        await Identity("mod already listed with an older id can be updated", "mod", "some-one", "some-one", null, listed: true);
         var clean = new StoreValidator.Report();
         clean.Error("a```b~~~c\n\u202Ed");
         Check(!clean.ToString().Contains('`') && !clean.ToString().Contains('~') && !clean.ToString().Contains('\u202E'),

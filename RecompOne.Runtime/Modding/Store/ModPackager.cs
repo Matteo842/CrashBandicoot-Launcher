@@ -289,10 +289,13 @@ public static partial class ModPackager
         var list = new List<string>();
         if (files.Count == 1)
             list.Add("The mod has no files besides mod.json, so it does nothing yet.");
-        if (string.IsNullOrWhiteSpace(info.Author))
-            list.Add("mod.json has no \"author\". The store needs one.");
-        if (info.Name.Length > MaxNameLength || (info.Author ?? "").Length > MaxNameLength)
-            list.Add($"The name or the author is longer than {MaxNameLength} characters. The store does not take it.");
+        if (ModScaffold.GitHubName(info.Author) is not { } account || account != info.Author)
+            list.Add("To publish this mod, \"author\" in mod.json must be your GitHub user name.");
+        else if (!info.Id.StartsWith(ModScaffold.IdPrefix(account), StringComparison.OrdinalIgnoreCase))
+            list.Add($"To publish this mod as a new one, its \"id\" in mod.json must start with \"{ModScaffold.IdPrefix(account)}\", "
+                     + $"for example \"{ModScaffold.StoreId(account, info.Name)}\".");
+        if (info.Name.Length > MaxNameLength)
+            list.Add($"The name is longer than {MaxNameLength} characters. The store does not take it.");
         if (File.Exists(Path.Combine(AppPaths.ModsDir, ".store", info.Id + ".json")))
             list.Add($"The store has a mod with the id \"{info.Id}\", installed here. Publish this one only if that mod is yours.");
 

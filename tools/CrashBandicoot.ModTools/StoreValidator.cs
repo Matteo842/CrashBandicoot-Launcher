@@ -276,6 +276,22 @@ static partial class StoreValidator
         return u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ? $"github.com/{first}" : u.Host;
     }
 
+    /// <summary>GitHub account that holds the release, or null for a link elsewhere.</summary>
+    static string? Account(string url) => ReleaseRegex().Match(url ?? "") is { Success: true } m ? m.Groups[1].Value : null;
+
+    /// <summary>
+    /// The author of a new mod is the GitHub account that holds its release, and the id starts with that
+    /// account: nobody can publish under another name or take an id someone else could get.
+    /// </summary>
+    internal static void CheckIdentity(string id, string? author, string account, string where, Report rep)
+    {
+        if (!string.Equals(author, account, StringComparison.OrdinalIgnoreCase))
+            rep.Error($"{where}: the author is '{author}', but the release is on the GitHub account '{account}'. Put \"author\": \"{account}\" in mod.json");
+        var prefix = ModScaffold.IdPrefix(account);
+        if (!id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || id.Length == prefix.Length)
+            rep.Error($"{where}: the id of a new mod must start with '{prefix}', for example '{ModScaffold.StoreId(account, id)}'");
+    }
+
     static void CompareWithBase(StoreIndexFile old, StoreIndexFile now, Report rep)
     {
         foreach (var o in old.Mods.Where(o => o?.Versions != null))
@@ -305,6 +321,14 @@ static partial class StoreValidator
                     rep.Look($"{o.Id} {nv.Version}: new version is lower than one already listed");
             }
         }
+        foreach (var m in now.Mods.Where(m => m?.Versions != null && !old.Mods.Any(o => string.Equals(o?.Id, m.Id, StringComparison.OrdinalIgnoreCase))))
+        {
+            var accounts = m.Versions.Where(v => v != null).SelectMany(v => v.Downloads ?? []).Where(d => d != null)
+                .Select(d => Account(d.Url)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (accounts.Count > 1) rep.Error($"{m.Id}: the downloads are on different accounts");
+            else if (accounts is [{ } account]) CheckIdentity(m.Id, m.Author, account, m.Id, rep);
+            else rep.Look($"{m.Id}: not a GitHub release, so nothing proves who '{m.Author}' is");
+        }
         foreach (var b in old.Blocked.Where(b => !now.Blocked.Any(x => string.Equals(x?.Id, b.Id, StringComparison.OrdinalIgnoreCase))))
             rep.Look($"{b.Id}: no longer withdrawn");
     }
@@ -324,6 +348,8 @@ static partial class StoreValidator
             if (info == null) return;
             if (info.Id != m.Id) rep.Error($"{w}: mod.json id is '{info.Id}'");
             if (info.Version != v.Version) rep.Error($"{w}: mod.json version is '{info.Version}'");
+            if (!string.Equals(info.Author, m.Author, StringComparison.OrdinalIgnoreCase))
+                rep.Error($"{w}: mod.json author is '{info.Author}', the entry says '{m.Author}'");
             if (hasCode && m.Kind == "assets") rep.Error($"{w}: has C# files, so kind must be code");
             if (!hasCode && m.Kind != "assets") rep.Look($"{w}: kind is code but there are no C# files");
             var a = (info.Dependencies ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -475,7 +501,10 @@ static partial class StoreValidator
             rep.Error("The \"No game data\" box is not ticked.");
         var owner = release.Success ? release.Groups[1].Value : "";
         if (owner.Length > 0 && !owner.Equals(issueAuthor, StringComparison.OrdinalIgnoreCase))
-            rep.Look($"the issue is from '{issueAuthor}', the download is on github.com/{owner}");
+        {
+            rep.Error($"The issue is from '{issueAuthor}', but the zip is on the GitHub account '{owner}'. Send the form from the account that holds the release.");
+            return (null, "");
+        }
         var platforms = F("Platforms").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(p => p.ToLowerInvariant()).Where(p => p != "all platforms").Distinct().ToArray();
         if (platforms.Length == StoreIndex.KnownPlatforms.Length) platforms = [];
@@ -502,7 +531,7 @@ static partial class StoreValidator
         bool isNew = mod == null;
         if (mod == null)
         {
-            mod = new StoreIndexMod { Id = info.Id, Author = string.IsNullOrWhiteSpace(info.Author) ? owner : info.Author, NoGameData = true };
+            mod = new StoreIndexMod { Id = info.Id, Author = info.Author ?? "", NoGameData = true };
             file.Mods.Add(mod);
             file.Mods.Sort((a, b) => string.Compare(a.Id, b.Id, StringComparison.OrdinalIgnoreCase));
         }
@@ -511,6 +540,8 @@ static partial class StoreValidator
             rep.Error($"{info.Id} {version.Version} is already in the store; raise the version in mod.json and make a new release");
             return (null, "");
         }
+        else if (!string.Equals(info.Author, mod.Author, StringComparison.OrdinalIgnoreCase))
+            rep.Error($"mod.json says the author is '{info.Author}', but {mod.Id} is by '{mod.Author}'. Keep the author of the earlier versions.");
         mod.Name = string.IsNullOrWhiteSpace(info.Name) ? info.Id : info.Name;
         if (F("Description") is { Length: > 0 } desc) mod.Description = desc;
         if (F("Category") is { Length: > 0 } cat) mod.Category = cat.ToLowerInvariant();

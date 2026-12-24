@@ -9,7 +9,8 @@ body:
         Your zip stays on **your own GitHub release**; the store only lists a link and a checksum.
         How to make and pack a mod: [docs/MOD_STORE_AUTHORS.md](https://github.com/Matteo842/CrashBandicoot-Launcher/blob/main/docs/MOD_STORE_AUTHORS.md).
         A bot checks this form in a few minutes and answers here. If something is wrong, edit the form and it checks again.
-        Name, author, version and dependencies are read from the `mod.json` in your zip.
+        Send it from the GitHub account that holds the release: that account is shown as the author.
+        Name, version and dependencies are read from the `mod.json` in your zip.
   # The labels below are read by tools/CrashBandicoot.ModTools/StoreValidator.cs (SubmitAsync)
   # and by .github/workflows/store-submit.yml. Change them together.
   - type: input

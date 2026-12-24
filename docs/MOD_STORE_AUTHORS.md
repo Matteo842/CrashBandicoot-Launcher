@@ -26,7 +26,7 @@ are for scripts and build servers.
 
 ## 1. Make the mod
 
-In **Mods → Create**, fill in the name and your name, choose the type and press **Create**.
+In **Mods → Create**, fill in the mod's name and your GitHub user name, choose the type and press **Create**.
 The launcher makes `mods/<id>/` with a valid `mod.json`. A code mod also gets a small C#
 file that already works and shows where to start. The new mod appears in
 **Installed**, turned off: turn it on, save and restart the game to try it.
@@ -35,7 +35,7 @@ A mod is a folder with a `mod.json`:
 
 ```json
 {
-  "id": "my-mod",
+  "id": "your-github-name.my-mod",
   "name": "My Mod",
   "version": "1.0.0",
   "author": "your-github-name",
@@ -43,8 +43,12 @@ A mod is a folder with a `mod.json`:
 }
 ```
 
-- `id`: letters, digits, `.`, `_`, `-`; starts with a letter or digit; at most 64 characters.
-  It never changes after the first release. The store installs to `mods/<id>/`.
+- `id`: your GitHub user name in lower case, a dot, and a short name of the mod. The launcher
+  makes it for you. GitHub names are unique, so two authors can never have the same id. It never
+  changes after the first release. The store installs to `mods/<id>/`. (Letters, digits, `.`,
+  `_`, `-`; at most 64 characters.)
+- `author`: your GitHub user name, the account that holds the release. The check compares them,
+  so nobody can publish under someone else's name.
 - `version`: `major.minor.patch`. Raise it for every release.
 - `dependencies`: ids of other store mods yours needs. The store installs them first.
 
@@ -76,7 +80,9 @@ matching and the launcher would refuse the download. Publish a new version inste
 ## 4. Submit it
 
 Press **Open the submission form** in **Mods → Create**, or open the [Submit a mod](https://github.com/Matteo842/CrashBandicoot-Launcher/issues/new?template=submit-mod.yml)
-form here. Paste the download link and fill in the rest. A bot downloads the zip, checks it and
+form here. Use the GitHub account that holds the release: the check refuses a form sent from
+another one. (Release on an organization? Open a pull request [by hand](#by-hand-make-the-index-entry).)
+Paste the download link and fill in the rest. A bot downloads the zip, checks it and
 answers in the issue within a few minutes. If it reports a problem, fix it and edit the form:
 the check runs again. When it passes, a maintainer looks at the mod and accepts it; it then
 appears in the store. The maintainer checks the entry and the no-game-data rule, not every
@@ -97,11 +103,11 @@ entry by hand.
 code as the launcher, so the zip and its checksum are the same.
 
 ```
-CrashBandicoot.ModTools scaffold --id my-mod --name "My Mod"
+CrashBandicoot.ModTools scaffold --id your-github-name.my-mod --name "My Mod"
 CrashBandicoot.ModTools pack --mod path/to/my-mod [--out <file.zip or folder>] [--version 1.0.0]
 ```
 
-`scaffold` makes an asset pack without C# in `./mods/`. `--version` is saved in `mod.json`.
+`scaffold` makes an asset pack without C# in `./mods/`; write your `author` in its `mod.json`. `--version` is saved in `mod.json`.
 
 ## By hand: make the index entry
 
