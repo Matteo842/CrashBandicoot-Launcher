@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CrashBandicoot.Launcher.Recomp;
 using RecompOne.Runtime;
 using RecompOne.Runtime.Config;
@@ -544,6 +545,8 @@ sealed partial class LauncherWindow
             Math.Max(0, Array.IndexOf(pages, _modsTab)));
         CreatePage? create = null;
         StorePage? store = null;
+        HowToPage? howTo = null;
+        var installedPage = new DockPanel();
 
         var list = new StackPanel { Margin = new Thickness(0, 0, 14, 8) };
         var scroll = new ScrollViewer
@@ -568,12 +571,14 @@ sealed partial class LauncherWindow
         back.Click += (_, _) => CloseSheet();
 
         var listNav = new List<Control>();
+        var howToButtons = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
+        var howToId = "";
 
         List<Control> AllNav()
         {
             var nav = new List<Control>();
             nav.Add(tabs);
-            nav.AddRange(listNav);
+            nav.AddRange(howTo is { Root.IsVisible: true } ? howTo.Nav : listNav);
             if (store != null) nav.AddRange(store.Nav);
             if (create != null) nav.AddRange(create.Nav);
             nav.AddRange([openBtn, save, back]);
@@ -583,6 +588,13 @@ sealed partial class LauncherWindow
         void UpdateNav()
         {
             if (_sheetHost.IsVisible) SetNav(AllNav());
+        }
+
+        void OpenHowTo(ModEntry mod, string text)
+        {
+            howToId = mod.Id;
+            installedPage.IsVisible = false;
+            howTo!.Open(mod.Name, text);
         }
 
         void Rebuild(string? focusGroup)
@@ -604,6 +616,8 @@ sealed partial class LauncherWindow
             foreach (var g in groups)
                 expanded.TryAdd(g.Key, g.Key != "stub" || _modsStubExpanded);
 
+            var readmes = RecompOne.Runtime.Modding.Store.ModDetails.Installed();
+            howToButtons.Clear();
             list.Children.Clear();
             listNav.Clear();
             Control? focus = null;
@@ -659,6 +673,14 @@ sealed partial class LauncherWindow
                         VerticalAlignment = VerticalAlignment.Top,
                         Margin = new Thickness(0, 12, 14, 0),
                     };
+                    if (readmes.TryGetValue(mod.Id, out var readme))
+                    {
+                        var how = new ThemeButton(ModText.Title, primary: false, width: 120) { Height = 30, Margin = new Thickness(0, -4, 0, 0) };
+                        how.Click += (_, _) => OpenHowTo(mod, readme);
+                        right.Children.Add(how);
+                        listNav.Add(how);
+                        howToButtons[mod.Id] = how;
+                    }
                     if (store != null && StoreUi.HasUpdate(mod.Id))
                     {
                         var upd = new ThemeButton("Update", primary: true, width: 96) { Height = 30, Margin = new Thickness(0, -4, 0, 0) };
@@ -684,7 +706,7 @@ sealed partial class LauncherWindow
                         {
                             Children =
                             {
-                                WithMargin(check, new Thickness(16, 6, 230, 0)),
+                                WithMargin(check, new Thickness(16, 6, Math.Max(230, 104 + 130 * (right.Children.Count - 1)), 0)),
                                 WithMargin(new TextBlock
                                 {
                                     Text = blocked != null ? $"{mod.Id}  ·  {blocked}" : mod.Id,
@@ -716,7 +738,6 @@ sealed partial class LauncherWindow
         dock.Children.Add(tabs);
         var hint = Hint("Drop mods into the mods folder next to the program. Enable/disable here; restart the game to apply hooks. Asset packs can hot-reload in-game.", 14);
         hint.Margin = new Thickness(36, 0, 36, 14);
-        var installedPage = new DockPanel();
         DockPanel.SetDock(hint, Dock.Top);
         installedPage.Children.Add(hint);
         installedPage.Children.Add(scroll);
@@ -732,6 +753,16 @@ sealed partial class LauncherWindow
         var body = new Panel { Children = { installedPage } };
         dock.Children.Add(body);
 
+        howTo = new HowToPage(UpdateNav, () =>
+        {
+            installedPage.IsVisible = _modsTab == ModsPageInstalled;
+            UpdateNav();
+            // Back on the button that opened it.
+            if (installedPage.IsVisible && howToButtons.TryGetValue(howToId, out var button))
+                Dispatcher.UIThread.Post(() => FocusNav(button), DispatcherPriority.Loaded);
+        });
+        body.Children.Add(howTo.Root);
+
         if (storeOn)
         {
             store = new StorePage(this, UpdateNav, () => Rebuild(null));
@@ -744,10 +775,11 @@ sealed partial class LauncherWindow
         void ShowModsTab(int index)
         {
             var page = pages[index];
+            _modsTab = page;
+            howTo.Close();
             installedPage.IsVisible = openBtn.IsVisible = save.IsVisible = page == ModsPageInstalled;
             if (store != null) store.Root.IsVisible = page == ModsPageStore;
             create.Root.IsVisible = page == ModsPageCreate;
-            _modsTab = page;
             if (page == ModsPageStore) _ = store!.LoadAsync(refresh: false);
             if (page == ModsPageCreate) create.Open();
         }
@@ -761,7 +793,7 @@ sealed partial class LauncherWindow
         card.VerticalAlignment = VerticalAlignment.Stretch;
         card.Margin = new Thickness(10);
         OpenSheet(card, AllNav());
-        _sheetBack = () => store is { Root.IsVisible: true } && store.Back();
+        _sheetBack = () => howTo.Close() || store is { Root.IsVisible: true } && store.Back();
         // Update badges on Installed: one quiet list fetch (cached by the backend).
         if (store != null) _ = store.LoadAsync(refresh: false);
     }

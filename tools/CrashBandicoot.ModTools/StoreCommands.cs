@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using RecompOne.Runtime.Modding;
@@ -49,6 +50,7 @@ static class StoreCommands
         Console.WriteLine($"  sha256  {r.Sha256}");
         Console.WriteLine("Next: upload the zip to a GitHub release, then run index-entry --zip <zip> --url <release asset url>.");
         foreach (var w in r.Warnings) Console.Error.WriteLine($"warning: {w}");
+        foreach (var h in r.Hints) Console.WriteLine($"hint: {h}");
         return 0;
     }
 
@@ -83,6 +85,9 @@ static class StoreCommands
         var (sha, size) = ModPackager.HashFile(zipPath);
         if (size > 1L << 30) return Fail("zip is larger than 1 GiB.");
 
+        var details = ModDetails.Read(zipPath);
+        if (details != null && ModDetails.Problem(details) is { } problem) return Fail($"{ModDetails.FileName} {problem}.");
+
         string[] platforms = (cli.Get("platforms") is { Length: > 0 } p && p != "true")
             ? p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(x => x.ToLowerInvariant()).ToArray()
@@ -96,6 +101,7 @@ static class StoreCommands
             Name = info.Name,
             Author = string.IsNullOrWhiteSpace(cli.Get("author")) ? info.Author : cli.Get("author")!,
             Description = Opt(cli, "description") ?? "",
+            Details = details,
             Category = Opt(cli, "category") ?? (string.IsNullOrWhiteSpace(info.Category) ? "gameplay" : info.Category),
             Kind = hasCode ? "code" : "assets",
             Homepage = Opt(cli, "homepage"),
@@ -119,10 +125,12 @@ static class StoreCommands
         {
             WriteIndented = true,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         }));
         Console.Error.WriteLine();
         Console.Error.WriteLine("New mod: add this object to \"mods\" in store/index.json.");
-        Console.Error.WriteLine("New version of a listed mod: add only the object inside \"versions\".");
+        Console.Error.WriteLine("New version of a listed mod: add only the object inside \"versions\",");
+        Console.Error.WriteLine("and replace \"details\" (remove it when the new version has no README.md).");
         Console.Error.WriteLine("\"noGameData\": true means you confirm the zip holds only your own work.");
         return 0;
     }

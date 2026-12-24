@@ -59,6 +59,10 @@ static class NativeTheme
         }
     }
 
+    /// <summary>Loaded font whose name contains <paramref name="part"/>, or null.</summary>
+    public static FontFamily? FindFamily(string part) =>
+        _fonts?.Families.FirstOrDefault(f => f.Name.Contains(part, StringComparison.OrdinalIgnoreCase));
+
     public static Font MakeBungee(float size, FontStyle style = FontStyle.Regular) =>
         new(Bungee, size, style, GraphicsUnit.Pixel);
 

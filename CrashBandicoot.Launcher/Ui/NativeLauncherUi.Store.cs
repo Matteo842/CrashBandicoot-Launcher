@@ -97,8 +97,7 @@ public sealed partial class NativeLauncherUi
 
             _list = new DoubleBufferedPanel { AutoScroll = true, BackColor = Color.Transparent };
             _list.HorizontalScroll.Maximum = 0;
-            _details = new DoubleBufferedPanel { AutoScroll = true, BackColor = Color.Transparent, Visible = false };
-            _details.HorizontalScroll.Maximum = 0;
+            _details = new TextPage { Visible = false };
 
             Root.Controls.AddRange([_search, _category, _refresh, _status, _retry, _list, _details]);
             Root.Resize += (_, _) => LayoutView();
@@ -646,6 +645,8 @@ public sealed partial class NativeLauncherUi
 
             if (_message != null)
                 AddText(_message, NativeTheme.MakeNunito(15), _messageIsError ? NativeTheme.Danger : NativeTheme.Ok, 6);
+            if (_mode == Mode.Details && StoreUi.Details(item) is { } howTo)
+                _details.Controls.Add(new ModTextView(howTo, new Point(x, y + 10), w));
 
             FinishDetails(focusedText, preferPrimary: false, hadFocus);
         }

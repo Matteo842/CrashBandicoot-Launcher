@@ -19,6 +19,7 @@ The mod shows up in **Installed**, turned off. The same page packs a finished mo
 mods/
   my-mod/
     mod.json
+    README.md             # optional: long text, shown as "How to use" (MOD_STORE_AUTHORS.md)
     Something.cs          # optional — asset-only packs need no C#
     Nested/More.cs
     textures-hd/          # HD texture pack: <hash>.png from the in-game dump (assets.hdTextures)

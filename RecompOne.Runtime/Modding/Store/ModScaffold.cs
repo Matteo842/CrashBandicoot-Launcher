@@ -147,6 +147,8 @@ public static class ModScaffold
                 codeFile = Path.Combine(folder, className + ".cs");
                 File.WriteAllText(codeFile, StarterCode(id, name, className));
             }
+            var readme = Path.Combine(folder, ModDetails.FileName);
+            if (!File.Exists(readme)) File.WriteAllText(readme, ModDetails.Starter.ReplaceLineEndings());
             File.WriteAllText(Path.Combine(folder, "mod.json"),
                 JsonSerializer.Serialize(info, request.Template == ModTemplate.AssetPack ? _full : _compact) + Environment.NewLine);
         }

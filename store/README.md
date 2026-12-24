@@ -46,9 +46,10 @@ Problems that would put users at risk (a mod that does harm) can be reported the
 - With a pull request that edits `store/index.json`. `.github/workflows/store-validate.yml` checks it.
 
 Both use `CrashBandicoot.ModTools validate-index`: format, unique ids, versions, checksum and
-size of every new zip, the installer's own zip checks, `mod.json` against the entry, released
-versions unchanged, downloads still on the same GitHub account. A maintainer reads the
-`CHECK` lines (images, sounds, calls such as `Process.Start`) and merges. The checks do not
+size of every new zip, the installer's own zip checks, `mod.json` against the entry, `details`
+against the `README.md` of the newest version, released versions unchanged, downloads still on
+the same GitHub account. A maintainer reads the `CHECK` lines (images, sounds, calls such as
+`Process.Start`, links in the `README.md`) and merges. The checks do not
 prove that a mod is harmless or free of game data.
 
 ## Withdrawing a mod
@@ -82,6 +83,7 @@ of it may stay listed):
       "name": "Example Mod",
       "author": "your-github-name",
       "description": "One or two sentences shown in the store.",
+      "details": "## How to use\n\nHold **R2** to spin.",
       "category": "gameplay",
       "kind": "code",
       "homepage": "https://github.com/you/example-mod",
@@ -125,6 +127,7 @@ of it may stay listed):
 | `name` | string | yes | Display name. |
 | `author` | string | yes | GitHub user name of the account that holds the release. |
 | `description` | string | no | Short text shown in the store. |
+| `details` | string | no | Long description, shown as "How to use" on the details page. A copy of the `README.md` in the zip of the newest version (its first download), at most 6,000 characters. Missing when that zip has no `README.md`. Line ends are `\n`, tabs are four spaces, no blank lines at the start and end; `index-entry` prints it in this form. See [How to use](../docs/MOD_STORE_AUTHORS.md#how-to-use-the-readmemd). |
 | `category` | string | no | `gameplay`, `textures`, `audio`, `qol`, `tools`, ... Default `gameplay`. |
 | `kind` | string | no | `code` (contains C#) or `assets` (no C#). Default `code`. The launcher warns that `code` mods run code on the user's machine. |
 | `homepage` | string | no | `https://` page of the mod (repository, thread). |

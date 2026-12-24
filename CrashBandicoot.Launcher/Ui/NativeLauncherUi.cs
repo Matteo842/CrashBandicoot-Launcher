@@ -650,6 +650,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
     void CycleSheetFocus(bool forward)
     {
         if (_activeSheet == null) return;
+        if (FocusedLeaf is ModTextView text && text.Step(forward)) return;   // long text: scroll it first
         var start = _activeSheet.ContainsFocus
             ? FocusedLeaf
             : null;
@@ -685,6 +686,9 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             {
                 case KeyCaptureBox keyBox:
                     keyBox.BeginListen();
+                    return;
+                case ModTextView text:
+                    text.OpenSelected();
                     return;
                 case Button btn:
                     btn.PerformClick();
@@ -2180,6 +2184,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         var expanded = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         StoreView? store = null;
         CreateView? create = null;
+        HowToPage? howTo = null;
         var page = ModsPageInstalled;   // Control.Visible reads false until the sheet is shown
 
         void RebuildList()
@@ -2194,6 +2199,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
 
             // Parsed on each rebuild: host state arrives again after a store install.
             var groups = BuildModGroups(ParseModEntries());
+            var readmes = RecompOne.Runtime.Modding.Store.ModDetails.Installed();
             foreach (var g in groups)
                 expanded.TryAdd(g.Key, g.Key != "stub" || _modsStubExpanded);
 
@@ -2253,6 +2259,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                     row.Location = new Point(pad, y);
                     list.Controls.Add(row);
                     y += row.Height + 14;
+                    if (readmes.TryGetValue(mod.Id, out var readme)) AddHowToButton(row, mod.Id, () => OpenHowTo(mod, readme));
                 }
 
                 y += 18;
@@ -2266,6 +2273,23 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             });
             SuppressHorizontalScroll(list);
         }
+
+        string? howToId = null;
+        void OpenHowTo(ModListEntry mod, string text)
+        {
+            howToId = mod.Id;
+            hint.Visible = list.Visible = false;
+            howTo!.Open(mod.Name, text);
+        }
+        howTo = new HowToPage(this, () =>
+        {
+            hint.Visible = list.Visible = page == ModsPageInstalled;
+            // Back on the button that opened it.
+            if (page == ModsPageInstalled)
+                list.Controls.Cast<Control>().SelectMany(row => row.Controls.Cast<Control>())
+                    .FirstOrDefault(b => b.Tag as string == "howto:" + howToId)?.Focus();
+        });
+        card.Controls.Add(howTo.Root);
 
         var openBtn = MakePrimaryBtn("Open mods folder");
         openBtn.Size = new Size(200, 42);
@@ -2290,6 +2314,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         void ShowModsTab(int newPage)
         {
             page = pages.Contains(newPage) ? newPage : ModsPageInstalled;
+            howTo.Close();
             hint.Visible = list.Visible = openBtn.Visible = save.Visible = page == ModsPageInstalled;
             if (store != null) store.Root.Visible = page == ModsPageStore;
             create!.Root.Visible = page == ModsPageCreate;
@@ -2310,7 +2335,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         card.Controls.Add(create.Root);
         // Pad/keyboard order: tabs, page content, then the footer buttons.
         var order = 0;
-        foreach (var c in new Control?[] { tabs, list, store?.Root, create.Root, openBtn, save, back })
+        foreach (var c in new Control?[] { tabs, list, howTo.Root, store?.Root, create.Root, openBtn, save, back })
             if (c != null) c.TabIndex = order++;
 
         void LayoutModsSheet()
@@ -2337,6 +2362,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 Math.Max(320, card.ClientSize.Width - 56),
                 Math.Max(160, card.ClientSize.Height - contentTop - footerH - 16));
             if (store != null) store.Root.Bounds = create.Root.Bounds;
+            howTo.Root.Bounds = create.Root.Bounds;
 
             int by = card.ClientSize.Height - footerH + 8;
             openBtn.Location = new Point(marginX, by);
@@ -2346,7 +2372,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             RebuildList();
         }
 
-        _sheetBack = () => page == ModsPageStore && store!.Back();
+        _sheetBack = () => howTo.Close() || page == ModsPageStore && store!.Back();
         _modsStateChanged = () =>
         {
             if (_activeSheet == card) RebuildList();
@@ -3405,7 +3431,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         }
     }
 
-    sealed class DoubleBufferedPanel : Panel
+    class DoubleBufferedPanel : Panel
     {
         public DoubleBufferedPanel()
         {

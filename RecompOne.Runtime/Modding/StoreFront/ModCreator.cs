@@ -97,6 +97,7 @@ public sealed class ModCreator
                 : "Put your PNG files in textures-hd/. Each one needs the name of the game texture it replaces: "
                   + "docs/MODDING.md, \"HD textures\", says how to find it. Only textures you drew yourself can be published."),
         };
+        notes.Add(new(NoteTone.Info, $"Then write in {ModDetails.FileName} how to use the mod. Players read it in the store and in Installed."));
         if (StoreUi.Find(r.Info.Id) != null)
             notes.Add(new(NoteTone.Warning, "The store already has this mod from this GitHub account. A new mod needs another name."));
         CreateNotes = notes;
@@ -247,6 +248,7 @@ public sealed class ModCreator
             notes.Add(new(NoteTone.Info, "Left out: " + string.Join(", ", r.Skipped.Take(max))
                                          + (r.Skipped.Count > max ? $" and {r.Skipped.Count - max} more" : "")));
         notes.AddRange(r.Warnings.Select(w => new Note(NoteTone.Warning, w)));
+        notes.AddRange(r.Hints.Select(h => new Note(NoteTone.Info, "Tip: " + h)));
         return notes;
     }
 

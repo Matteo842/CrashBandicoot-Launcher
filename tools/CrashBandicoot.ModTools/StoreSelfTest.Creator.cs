@@ -60,7 +60,7 @@ static partial class StoreSelfTest
         Directory.CreateDirectory(outB);
         var codeDir = Path.Combine(mods, "code-mod");
         var api = ModPackager.Pack(codeDir, new PackOptions { OutFolder = outA });
-        Check(api is { Ok: true, FileCount: 2, Kind: "code", Version: "1.0.0" } && api.Warnings.Single().Contains("GitHub user name")
+        Check(api is { Ok: true, FileCount: 3, Kind: "code", Version: "1.0.0" } && api.Warnings.Single().Contains("GitHub user name")
               && Path.GetFileName(api.ZipPath) == "code-mod-1.0.0.zip", "pack a new mod", api.Error);
         // This one has an author that is not a GitHub name; a page-made mod has nothing to warn about (below).
         int exit = StoreCommandsQuiet("pack", "--mod", codeDir, "--out", outB);
