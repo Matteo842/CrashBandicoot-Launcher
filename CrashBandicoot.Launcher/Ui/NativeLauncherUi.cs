@@ -2221,6 +2221,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 return;
             }
 
+            var tools = RecompOne.Runtime.Modding.StoreFront.StoreUi.OpenableTools();
             foreach (var g in groups)
             {
                 bool open = expanded.TryGetValue(g.Key, out var isOpen) && isOpen;
@@ -2249,7 +2250,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 foreach (var mod in g.Entries)
                 {
                     bool enabled = preserved.TryGetValue(mod.Id, out var c) ? c : mod.Enabled;
-                    var row = MakeModRow(mod, innerW, enabled, id => store?.OpenById(id));
+                    var row = MakeModRow(mod, innerW, enabled, id => store?.OpenById(id), tools.Contains(mod.Id));
                     row.Location = new Point(pad, y);
                     list.Controls.Add(row);
                     y += row.Height + 14;
@@ -2486,7 +2487,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         return p;
     }
 
-    Panel MakeModRow(ModListEntry mod, int width, bool enabled, Action<string>? openUpdate = null)
+    Panel MakeModRow(ModListEntry mod, int width, bool enabled, Action<string>? openUpdate = null, bool tool = false)
     {
         var row = new DoubleBufferedPanel
         {
@@ -2521,12 +2522,23 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             Color.FromArgb(220, NativeTheme.Sand));
         row.Controls.Add(tag);
         tag.Location = new Point(width - 14 - tag.PreferredWidth, 12);
+        var right = tag.Left;
+        if (tool)
+        {
+            var openTool = MakePrimaryBtn("Open");
+            openTool.Font = NativeTheme.MakeNunito(13, extraBold: true);
+            openTool.Size = new Size(96, 30);
+            openTool.Location = new Point(right - 10 - openTool.Width, 8);
+            openTool.Click += (_, _) => OpenTool(openTool, mod.Id);
+            row.Controls.Add(openTool);
+            right = openTool.Left;
+        }
         if (openUpdate != null && RecompOne.Runtime.Modding.StoreFront.StoreUi.HasUpdate(mod.Id))
         {
             var upd = MakePrimaryBtn("Update");
             upd.Font = NativeTheme.MakeNunito(13, extraBold: true);
             upd.Size = new Size(96, 30);
-            upd.Location = new Point(tag.Left - 10 - upd.Width, 8);
+            upd.Location = new Point(right - 10 - upd.Width, 8);
             upd.Click += (_, _) => openUpdate(mod.Id);
             row.Controls.Add(upd);
         }
@@ -2545,6 +2557,24 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
 
         return row;
     }
+
+    /// <summary>Open button of a mod with its own window (IModTool). Off while the window comes up.</summary>
+    async void OpenTool(Button button, string id)
+    {
+        var text = button.Text;
+        button.Text = "Opening…";
+        button.Enabled = false;
+        RecompOne.Runtime.Modding.StoreFront.StoreUi.OpenTool(id,
+            a => { if (!IsDisposed && IsHandleCreated) BeginInvoke(a); }, ShowToolFailed);
+        await Task.Delay(RecompOne.Runtime.Modding.StoreFront.StoreUi.ToolStartMs);
+        if (button.IsDisposed) return;
+        button.Text = text;
+        button.Enabled = true;
+    }
+
+    void ShowToolFailed(string text) =>
+        ShowNotice(RecompOne.Runtime.Modding.StoreFront.StoreUi.ToolFailedTitle, text,
+            RecompOne.Runtime.Modding.StoreFront.StoreUi.ToolFailedHelp);
 
     void ShowCheat()
     {
@@ -2712,11 +2742,17 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
     {
         Emit(new { type = "getState" });
         if (_sheetHost.Visible) return; // the Mods page shows it too
+        ShowNotice(RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedTitle, text,
+            RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedHelp);
+    }
+
+    void ShowNotice(string title, string text, string help)
+    {
         var card = MakeCard(560, 340);
-        card.Controls.Add(MakeTitle(RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedTitle));
+        card.Controls.Add(MakeTitle(title));
         var why = Section("What happened", text, new Point(36, 110), 540);
         card.Controls.Add(why);
-        var what = Section("What to do", RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedHelp,
+        var what = Section("What to do", help,
             new Point(36, why.Bottom + 17), 540);
         card.Controls.Add(what);
         var got = MakePrimaryBtn("Got it");

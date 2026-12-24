@@ -68,7 +68,9 @@ sealed partial class Editor
         s.Holes = cut;
         if (cut.Count < 2)
         {
-            s.Message = $"Il modello ({model.Count} triangoli) non ha bordi aperti: niente da specchiare. Se è solo un pezzo, selezionalo tutto (L o rettangolo).";
+            s.Message = T($"The model ({model.Count} triangles) has no open edges: nothing to mirror. If this is only "
+                + "a part of it, select it all (L or box).",
+                $"Il modello ({model.Count} triangoli) non ha bordi aperti: niente da specchiare. Se è solo un pezzo, selezionalo tutto (L o rettangolo).");
             return s;
         }
 
@@ -150,7 +152,8 @@ sealed partial class Editor
             var mc = model.Aggregate(Vector3.Zero, (acc, t) => acc + t.C) / model.Count;
             var away = mc - a.A;
             away -= dir * Vector3.Dot(away, dir);
-            if (away.LengthSquared() < 1) { s.Message = "Non trovo il taglio del modello."; return s; }
+            if (away.LengthSquared() < 1) { s.Message = T("Cannot find where the model is cut.",
+                "Non trovo il taglio del modello."); return s; }
             planes.Add((a.A, Vector3.Normalize(away)));
         }
 
@@ -207,12 +210,16 @@ sealed partial class Editor
             s.Hyps.Add(new TwinHyp
             {
                 Fill = true, Add = made, Piece = pieceIdx, MirrorN = N, MirrorC = C0,
-                FillTitle = "Metà specchiata",
-                FillNote = $"modello di {model.Count} triangoli, taglio {s.Hyps.Count + 1} di {planes.Count} ({cut.Count} bordi aperti, arancio)",
+                FillTitle = T("Mirrored half", "Metà specchiata"),
+                FillNote = T($"model of {model.Count} triangles, cut {s.Hyps.Count + 1} of {planes.Count} ({cut.Count} open "
+                    + "edges, orange)",
+                    $"modello di {model.Count} triangoli, taglio {s.Hyps.Count + 1} di {planes.Count} ({cut.Count} bordi aperti, arancio)"),
             });
         }
         if (s.Hyps.Count == 0)
-            s.Message = $"Specchiando il modello ({model.Count} triangoli) non esce niente di nuovo: l'altra metà c'è già, o il taglio non è dritto.";
+            s.Message = T($"Mirroring the model ({model.Count} triangles) adds nothing new: the other half is already "
+                + "there, or the cut is not straight.",
+                $"Specchiando il modello ({model.Count} triangoli) non esce niente di nuovo: l'altra metà c'è già, o il taglio non è dritto.");
         return s;
     }
 

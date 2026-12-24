@@ -13,7 +13,7 @@ using RecompOne.Runtime.Host;
 
 namespace RecompOne.Runtime.Modding;
 
-public static class ModLoader
+public static partial class ModLoader
 {
     sealed record Candidate(ModInfo Info, List<(string Path, string Text)> Sources);
     static readonly List<(ModInfo Info, IMod[] Instances)> _loaded = [];
@@ -477,30 +477,7 @@ public static class ModLoader
                 return;
             }
 
-            var cachePath = Path.Combine(cacheDir, $"{mod.Info.Id}-{CacheKey(mod)}.dll");
-            byte[]? bytes;
-            if (File.Exists(cachePath))
-            {
-                Console.WriteLine($"[Mods] {mod.Info.Id} is already cached");
-                bytes = File.ReadAllBytes(cachePath);
-            }
-            else
-            {
-                Console.WriteLine($"[Mods] building {mod.Info.Id}...");
-                bytes = ModCompiler.Compile(mod.Info.Id, mod.Sources);
-                if (bytes == null) return;
-                try
-                {
-                    Directory.CreateDirectory(cacheDir);
-                    foreach (var stale in Directory.EnumerateFiles(cacheDir, $"{mod.Info.Id}-*.dll"))
-                        File.Delete(stale);
-                    File.WriteAllBytes(cachePath, bytes);
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"[Mods] failed to cache {mod.Info.Id}: {ex.Message}");
-                }
-            }
+            if (Build(mod, cacheDir) is not { } bytes) return;
 
             var alc = new AssemblyLoadContext($"mod-{mod.Info.Id}", isCollectible: true);
             using var ms = new MemoryStream(bytes);
@@ -519,6 +496,33 @@ public static class ModLoader
         {
             Console.Error.WriteLine($"[Mods] failed to load {mod.Info.Id}: {ex.Message}");
         }
+    }
+
+    /// <summary>The mod's assembly, from mods/.cache when its sources and the launcher did not change.</summary>
+    static byte[]? Build(Candidate mod, string cacheDir)
+    {
+        var cachePath = Path.Combine(cacheDir, $"{mod.Info.Id}-{CacheKey(mod)}.dll");
+        if (File.Exists(cachePath))
+        {
+            Console.WriteLine($"[Mods] {mod.Info.Id} is already cached");
+            return File.ReadAllBytes(cachePath);
+        }
+
+        Console.WriteLine($"[Mods] building {mod.Info.Id}...");
+        var bytes = ModCompiler.Compile(mod.Info.Id, mod.Sources);
+        if (bytes == null) return null;
+        try
+        {
+            Directory.CreateDirectory(cacheDir);
+            foreach (var stale in Directory.EnumerateFiles(cacheDir, $"{mod.Info.Id}-*.dll"))
+                File.Delete(stale);
+            File.WriteAllBytes(cachePath, bytes);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[Mods] failed to cache {mod.Info.Id}: {ex.Message}");
+        }
+        return bytes;
     }
 
     static int RegisterHooks(ModInfo info, Assembly asm)

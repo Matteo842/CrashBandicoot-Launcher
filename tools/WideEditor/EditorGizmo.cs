@@ -153,8 +153,9 @@ sealed partial class Editor
         foreach (var k in keep.Concat(made)) _sel.Add(k);
         Changed();
         if (made.Count > 0)
-            Say(retail ? "Gli originali non si spostano: lavori su una copia (l'originale resta)."
-                : "Automatici resi modificabili.");
+            Say(retail ? T("Originals do not move: you are working on a copy (the original stays).",
+                "Gli originali non si spostano: lavori su una copia (l'originale resta).")
+                : T("Automatic triangles made editable.", "Automatici resi modificabili."));
         return _sel.Count > 0;
     }
 
@@ -395,13 +396,18 @@ sealed partial class Editor
             if (IconButton(icon, label, help, _gizmo == mode)) _gizmo = mode;
             ImGui.SameLine();
         }
-        Mode(GizmoMode.All, Icon.MoveRotate, "Sposta + ruota (T)", "Frecce e quadratini spostano, gli anelli esterni ruotano.");
-        Mode(GizmoMode.Move, Icon.Move, "Sposta (W)", "Frecce: lungo un asse. Quadratini: su un piano. Quadrato centrale: parallelo allo schermo.");
-        Mode(GizmoMode.Rotate, Icon.Rotate, "Ruota (E)", "Trascina un anello: ruota attorno a quell'asse.");
-        Mode(GizmoMode.Scale, Icon.Scale, "Scala (R)", "Cubetti: scala lungo un asse. Quadrato centrale: scala tutto.");
+        Mode(GizmoMode.All, Icon.MoveRotate, W("Move + rotate (T)", "Sposta + ruota (T)"), T("Arrows and small squares move, the outer rings rotate.",
+            "Frecce e quadratini spostano, gli anelli esterni ruotano."));
+        Mode(GizmoMode.Move, Icon.Move, W("Move (W)", "Sposta (W)"), T("Arrows: along an axis. Small squares: on a plane. Center square: parallel to the screen.",
+            "Frecce: lungo un asse. Quadratini: su un piano. Quadrato centrale: parallelo allo schermo."));
+        Mode(GizmoMode.Rotate, Icon.Rotate, W("Rotate (E)", "Ruota (E)"), T("Drag a ring: rotates around that axis.",
+            "Trascina un anello: ruota attorno a quell'asse."));
+        Mode(GizmoMode.Scale, Icon.Scale, W("Scale (R)", "Scala (R)"), T("Small cubes: scale along an axis. Center square: scales everything.",
+            "Cubetti: scala lungo un asse. Quadrato centrale: scala tutto."));
         if (GizmoRotates)
         {
-            IconLabel(Icon.Rotate, "Passo della rotazione in gradi (0 = libera)");
+            IconLabel(Icon.Rotate, T("Rotation step in degrees (0 = free)",
+                "Passo della rotazione in gradi (0 = libera)"));
             ImGui.SetNextItemWidth(64 * S);
             ImGui.DragFloat("##rotstep", ref _rotStep, 0.5f, 0, 90, "%.0f°");
             ImGui.SameLine();
@@ -432,50 +438,55 @@ sealed partial class Editor
         if (!ImGui.BeginPopup("##ctx")) return;
         if (_ctxVertex is { } cv && cv.Tri < _doc.Tris.Count)
         {
-            if (ImGui.MenuItem("Elimina vertice (e i suoi triangoli)")) DeleteVertex(cv.Tri, cv.K);
+            if (ImGui.MenuItem(W("Delete vertex (and its triangles)", "Elimina vertice (e i suoi triangoli)"))) DeleteVertex(cv.Tri, cv.K);
             ImGui.Separator();
         }
         int retail = _sel.Count(k => KindOf(k) == Kind.Retail), auto = _sel.Count(k => KindOf(k) == Kind.Auto);
         int user = SelUser.Count();
-        if (_sel.Count == 0) ImGui.TextDisabled("Niente selezionato");
+        if (_sel.Count == 0) ImGui.TextDisabled(T("Nothing selected", "Niente selezionato"));
         else
         {
-            ImGui.TextDisabled($"{_sel.Count} triangoli selezionati");
-            if (ImGui.MenuItem("Duplica", "Ctrl+D")) CopyAsMine(false);
-            if (user > 0 && ImGui.MenuItem("Elimina", "Canc")) DeleteSelection();
+            ImGui.TextDisabled(T($"{_sel.Count} triangles selected", $"{_sel.Count} triangoli selezionati"));
+            if (ImGui.MenuItem(W("Duplicate", "Duplica"), "Ctrl+D")) CopyAsMine(false);
+            if (user > 0 && ImGui.MenuItem(W("Delete", "Elimina"), T("Del", "Canc"))) DeleteSelection();
             if (auto > 0)
             {
-                if (ImGui.MenuItem("Elimina automatici", "Canc")) SetRepairsOff(true);
-                if (_showOff && ImGui.MenuItem("Ripristina automatici eliminati")) SetRepairsOff(false);
-                if (ImGui.MenuItem("Rendi modificabili")) EnsureEditable();
+                if (ImGui.MenuItem(W("Delete automatic", "Elimina automatici"), T("Del", "Canc"))) SetRepairsOff(true);
+                if (_showOff && ImGui.MenuItem(W("Restore deleted automatic", "Ripristina automatici eliminati"))) SetRepairsOff(false);
+                if (ImGui.MenuItem(W("Make editable", "Rendi modificabili"))) EnsureEditable();
             }
             if (retail > 0)
             {
-                if (ImGui.MenuItem("Elimina originali (anche al centro 4:3)", "Canc")) SetRemoved(true);
-                if (_showOff && ImGui.MenuItem("Ripristina originali eliminati")) SetRemoved(false);
-                if (ImGui.MenuItem("Nascondi solo nelle bande 16:9")) SetHidden(true);
-                if (ImGui.MenuItem("Mostra nelle bande 16:9")) SetHidden(false);
+                if (ImGui.MenuItem(W("Delete originals (in the 4:3 center too)",
+                    "Elimina originali (anche al centro 4:3)"), T("Del", "Canc"))) SetRemoved(true);
+                if (_showOff && ImGui.MenuItem(W("Restore deleted originals", "Ripristina originali eliminati"))) SetRemoved(false);
+                if (ImGui.MenuItem(W("Hide only in the 16:9 bands", "Nascondi solo nelle bande 16:9"))) SetHidden(true);
+                if (ImGui.MenuItem(W("Show in the 16:9 bands", "Mostra nelle bande 16:9"))) SetHidden(false);
             }
-            if (ImGui.MenuItem("Seleziona collegati", "L")) SelectLinked();
-            if (auto > 0 && ImGui.MenuItem("Seleziona tutti gli automatici della mesh")) SelectMeshAutos();
-            if (ImGui.MenuItem("Estendi terreno dal bordo")) ExtendTerrain();
-            if (ImGui.MenuItem("Completa dal gemello (cerca modello uguale)")) FindTwin();
-            if (ImGui.MenuItem("Riempi il buco col pezzo (senza gemello)")) FindTwin(true);
-            if (ImGui.MenuItem("Specchia la metà che manca")) FindTwin(mirror: true);
-            if (ImGui.MenuItem("Luce: questa è la sorgente")) MarkLightSource();
-            if (user > 0 && ImGui.MenuItem("Luce: copia dalla sorgente", "", false, _lightSource != null)) CopyLightFromSource();
-            if (user > 0 && ImGui.MenuItem("Luce: dagli originali vicini")) LightFromNeighbours();
-            if (ImGui.MenuItem("Ponte: questo è il pezzo A")) MarkBridgeA();
-            if (ImGui.MenuItem(_bridgeA != null ? "Ponte: crea dal pezzo A a questo" : "Ponte tra i 2 pezzi selezionati")) BridgePieces();
+            if (ImGui.MenuItem(W("Select linked", "Seleziona collegati"), "L")) SelectLinked();
+            if (auto > 0 && ImGui.MenuItem(W("Select all automatic of the mesh",
+                "Seleziona tutti gli automatici della mesh"))) SelectMeshAutos();
+            if (ImGui.MenuItem(W("Extend terrain from the edge", "Estendi terreno dal bordo"))) ExtendTerrain();
+            if (ImGui.MenuItem(W("Complete from twin (finds an identical model)",
+                "Completa dal gemello (cerca modello uguale)"))) FindTwin();
+            if (ImGui.MenuItem(W("Fill the hole with this piece (no twin)", "Riempi il buco col pezzo (senza gemello)"))) FindTwin(true);
+            if (ImGui.MenuItem(W("Mirror the missing half", "Specchia la metà che manca"))) FindTwin(mirror: true);
+            if (ImGui.MenuItem(W("Light: this is the source", "Luce: questa è la sorgente"))) MarkLightSource();
+            if (user > 0 && ImGui.MenuItem(W("Light: copy from the source", "Luce: copia dalla sorgente"), "", false, _lightSource != null)) CopyLightFromSource();
+            if (user > 0 && ImGui.MenuItem(W("Light: from nearby originals", "Luce: dagli originali vicini"))) LightFromNeighbours();
+            if (ImGui.MenuItem(W("Bridge: this is piece A", "Ponte: questo è il pezzo A"))) MarkBridgeA();
+            if (ImGui.MenuItem(_bridgeA != null ? W("Bridge: create from piece A to this",
+                "Ponte: crea dal pezzo A a questo") : W("Bridge between the 2 selected pieces",
+                "Ponte tra i 2 pezzi selezionati"))) BridgePieces();
             if (_sel.Count == 1 && KindOf(_sel.First()) != Kind.Retail
-                && ImGui.MenuItem("Seleziona tutto il pezzo", "doppio clic"))
+                && ImGui.MenuItem(W("Select the whole piece", "Seleziona tutto il pezzo"), T("double-click", "doppio clic")))
             {
                 uint id = PickId(KindOf(_sel.First()), IndexOf(_sel.First()));
                 _sel.Clear();
                 ClickSelect(id, piece: true);
             }
             ImGui.Separator();
-            if (ImGui.BeginMenu("Ruota"))
+            if (ImGui.BeginMenu(W("Rotate", "Ruota")))
             {
                 string[] names = ["X", "Y", "Z"];
                 for (int a = 0; a < 3; a++)
@@ -483,10 +494,11 @@ sealed partial class Editor
                         if (ImGui.MenuItem($"{names[a]} {deg:+0;-0}°") && EnsureEditable()) RotateSel(Axes[a], deg);
                 ImGui.EndMenu();
             }
-            if (ImGui.BeginMenu("Specchia"))
+            if (ImGui.BeginMenu(W("Mirror", "Specchia")))
             {
                 for (int a = 0; a < 3; a++)
-                    if (ImGui.MenuItem(a == 0 ? "X (sinistra/destra)" : a == 1 ? "Y (su/giù)" : "Z (avanti/indietro)") && EnsureEditable())
+                    if (ImGui.MenuItem(a == 0 ? W("X (left/right)", "X (sinistra/destra)") : a == 1 ? W("Y (up/down)", "Y (su/giù)") : W("Z (forward/back)",
+                        "Z (avanti/indietro)")) && EnsureEditable())
                         MirrorSel(a);
                 ImGui.EndMenu();
             }
@@ -494,37 +506,39 @@ sealed partial class Editor
             {
                 if (retail > 0)
                 {
-                    if (ImGui.MenuItem("Metti texture del pennello sull'originale", "", false, _brush != null)) SetRetexture(true);
-                    if (ImGui.MenuItem("Gira angoli (originale)")) CornerUvs(false);
-                    if (ImGui.MenuItem("Rimetti la texture originale")) SetRetexture(false);
+                    if (ImGui.MenuItem(W("Apply brush texture to the original",
+                        "Metti texture del pennello sull'originale"), "", false, _brush != null)) SetRetexture(true);
+                    if (ImGui.MenuItem(W("Turn corners (original)", "Gira angoli (originale)"))) CornerUvs(false);
+                    if (ImGui.MenuItem(W("Restore original texture", "Rimetti la texture originale"))) SetRetexture(false);
                     ImGui.Separator();
                 }
-                if (ImGui.MenuItem("Gira angoli texture") && EnsureEditable()) CornerUvs(false);
-                if (ImGui.MenuItem("Scambia angoli texture") && EnsureEditable()) CornerUvs(true);
+                if (ImGui.MenuItem(W("Turn texture corners", "Gira angoli texture")) && EnsureEditable()) CornerUvs(false);
+                if (ImGui.MenuItem(W("Swap texture corners", "Scambia angoli texture")) && EnsureEditable()) CornerUvs(true);
                 ImGui.Separator();
-                if (ImGui.MenuItem("Ruota a sinistra") && EnsureEditable()) UvSel(st => new(st.Y, 1 - st.X));
-                if (ImGui.MenuItem("Ruota a destra") && EnsureEditable()) UvSel(st => new(1 - st.Y, st.X));
-                if (ImGui.MenuItem("Specchia orizzontale") && EnsureEditable()) UvSel(st => new(1 - st.X, st.Y));
-                if (ImGui.MenuItem("Specchia verticale") && EnsureEditable()) UvSel(st => new(st.X, 1 - st.Y));
+                if (ImGui.MenuItem(W("Rotate left", "Ruota a sinistra")) && EnsureEditable()) UvSel(st => new(st.Y, 1 - st.X));
+                if (ImGui.MenuItem(W("Rotate right", "Ruota a destra")) && EnsureEditable()) UvSel(st => new(1 - st.Y, st.X));
+                if (ImGui.MenuItem(W("Flip horizontal", "Specchia orizzontale")) && EnsureEditable()) UvSel(st => new(1 - st.X, st.Y));
+                if (ImGui.MenuItem(W("Flip vertical", "Specchia verticale")) && EnsureEditable()) UvSel(st => new(st.X, 1 - st.Y));
                 ImGui.Separator();
-                if (ImGui.MenuItem("Metti a celle (come l'originale)", "", false, _brush != null) && EnsureEditable()) ApplyBrushCells(false);
-                if (ImGui.MenuItem("Metti texture del pennello (una volta, stirata)", "", false, _brush != null) && EnsureEditable()) ApplyBrush(false);
-                if (ImGui.MenuItem("Metti texture e colori del pennello", "", false, _brush != null) && EnsureEditable()) ApplyBrush(true);
+                if (ImGui.MenuItem(W("Tile (like the original)", "Metti a celle (come l'originale)"), "", false, _brush != null) && EnsureEditable()) ApplyBrushCells(false);
+                if (ImGui.MenuItem(W("Apply brush texture (once, stretched)",
+                    "Metti texture del pennello (una volta, stirata)"), "", false, _brush != null) && EnsureEditable()) ApplyBrush(false);
+                if (ImGui.MenuItem(W("Apply brush texture and colors", "Metti texture e colori del pennello"), "", false, _brush != null) && EnsureEditable()) ApplyBrush(true);
                 ImGui.EndMenu();
             }
-            if (ImGui.BeginMenu("Profondità"))
+            if (ImGui.BeginMenu(W("Depth", "Profondità")))
             {
-                if (ImGui.MenuItem("Vera profondità") && EnsureEditable()) SetBehind(false);
-                if (ImGui.MenuItem("Dietro la scena (tappa solo i buchi)") && EnsureEditable()) SetBehind(true);
+                if (ImGui.MenuItem(W("True depth", "Vera profondità")) && EnsureEditable()) SetBehind(false);
+                if (ImGui.MenuItem(W("Behind the scene (only fills holes)", "Dietro la scena (tappa solo i buchi)")) && EnsureEditable()) SetBehind(true);
                 ImGui.EndMenu();
             }
             ImGui.Separator();
-            if (ImGui.MenuItem("Inquadra", "F")) FrameSelection();
-            if (ImGui.MenuItem("Deseleziona", "Esc")) _sel.Clear();
+            if (ImGui.MenuItem(W("Frame selection", "Inquadra"), "F")) FrameSelection();
+            if (ImGui.MenuItem(W("Deselect", "Deseleziona"), "Esc")) _sel.Clear();
         }
         ImGui.Separator();
-        if (ImGui.MenuItem("Prendi questa texture (pennello)", "", false, _ctxHover != 0)) TakeBrush(_ctxHover);
-        if (ImGui.MenuItem("Annulla", "Ctrl+Z", false, _undo.Count > 0)) Undo();
+        if (ImGui.MenuItem(W("Pick this texture (brush)", "Prendi questa texture (pennello)"), "", false, _ctxHover != 0)) TakeBrush(_ctxHover);
+        if (ImGui.MenuItem(W("Undo", "Annulla"), "Ctrl+Z", false, _undo.Count > 0)) Undo();
         ImGui.EndPopup();
     }
 
@@ -575,6 +589,6 @@ sealed partial class Editor
         int removed = _doc.Tris.RemoveAll(t => t.V.Any(v => Vector3.DistanceSquared(v.Pos, at) < 0.25f));
         _sel.RemoveWhere(key => KindOf(key) == Kind.User);
         Changed();
-        Say($"Vertice eliminato con {removed} triangoli.");
+        Say(T($"Vertex deleted with {removed} triangles.", $"Vertice eliminato con {removed} triangoli."));
     }
 }

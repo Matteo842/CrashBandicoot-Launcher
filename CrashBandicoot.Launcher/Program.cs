@@ -22,6 +22,11 @@ internal static class Program
             // ignore
         }
 
+        // A mod's own window (IModTool), started by the running game or the launcher: no
+        // launcher, no game, and so not the instance lock either.
+        if (RecompOne.Runtime.Modding.ModLoader.IsToolRun(args))
+            return RecompOne.Runtime.Modding.ModLoader.RunTool(args);
+
         RecompOne.Runtime.AppPaths.EnsureCreated();
 
         if (args.Length >= 1 && string.Equals(args[0], "--help", StringComparison.OrdinalIgnoreCase))

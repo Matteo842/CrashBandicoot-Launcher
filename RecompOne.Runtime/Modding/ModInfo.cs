@@ -25,6 +25,9 @@ public sealed class ModInfo
     /// </summary>
     [JsonPropertyName("category")] public string Category { get; set; } = "";
 
+    /// <summary>The mod has an <see cref="IModTool"/>: the launcher shows an Open button for it.</summary>
+    [JsonPropertyName("tool")] public bool Tool { get; set; }
+
     /// <summary>
     /// Optional declarative asset pack. When present, only listed textures / disc / audio
     /// are registered (no <c>textures/</c> or <c>disc/</c> folder scan). When null/absent,

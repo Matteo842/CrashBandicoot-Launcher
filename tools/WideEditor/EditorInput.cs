@@ -256,7 +256,7 @@ sealed partial class Editor
     {
         if (!_follow) return;
         _follow = false;
-        Say("Camera libera: non segue più il gioco.");
+        Say(T("Free camera: no longer following the game.", "Camera libera: non segue più il gioco."));
     }
 
     void UpdateHover(Vector2 mouse, bool over)
@@ -572,7 +572,8 @@ sealed partial class Editor
     {
         if (_brush == null)
         {
-            Say("Prima scegli una texture: strumento Contagocce, poi clic su un triangolo.");
+            Say(T("Choose a texture first: Eyedropper tool, then click a triangle.",
+                "Prima scegli una texture: strumento Contagocce, poi clic su un triangolo."));
             return;
         }
         _points.Add(PointFor(mouse));
@@ -644,12 +645,13 @@ sealed partial class Editor
             _doc.Tris.Add(t);
         }
         Changed();
-        Say(made.Count == 2 ? "Quad creato." : "Triangolo creato.");
+        Say(made.Count == 2 ? T("Quad created.", "Quad creato.") : T("Triangle created.", "Triangolo creato."));
     }
 
     void TakeBrush(uint id)
     {
-        if (!Decode(id, out var kind, out int index) || L == null) { Say("Niente sotto il mouse."); return; }
+        if (!Decode(id, out var kind, out int index) || L == null) { Say(T("Nothing under the mouse.",
+            "Niente sotto il mouse.")); return; }
         switch (kind)
         {
             case Kind.Retail:
@@ -662,7 +664,8 @@ sealed partial class Editor
             case Kind.Auto:
             {
                 var t = _auto!.Tris[index];
-                if (t.Poly < 0) { Say("Questo triangolo non ha una texture utilizzabile."); return; }
+                if (t.Poly < 0) { Say(T("This triangle has no usable texture.",
+                    "Questo triangolo non ha una texture utilizzabile.")); return; }
                 _brush = new(t.Mesh.Name, t.Poly, [t.A.Uv, t.B.Uv, t.C.Uv], [t.A.Rgb, t.B.Rgb, t.C.Rgb],
                     [t.A.Pos, t.B.Pos, t.C.Pos]);
                 break;
@@ -676,7 +679,8 @@ sealed partial class Editor
             }
         }
         _brushThumbKey = null;
-        Say($"Pennello: mesh {_brush.Mesh} poligono {_brush.Poly}.");
+        Say(T($"Brush: mesh {_brush.Mesh} polygon {_brush.Poly}.",
+            $"Pennello: mesh {_brush.Mesh} poligono {_brush.Poly}."));
     }
 
     // ---- Edits ----
@@ -741,7 +745,8 @@ sealed partial class Editor
         _sel.Clear();
         foreach (var k in made) _sel.Add(k);
         Changed();
-        Say($"{made.Count} triangoli copiati come tuoi: trascina le frecce per spostarli.");
+        Say(T($"{made.Count} triangles copied as yours: drag the arrows to move them.",
+            $"{made.Count} triangoli copiati come tuoi: trascina le frecce per spostarli."));
     }
 
     /// <summary>Deletes the user's triangles and switches off automatic repairs (they are
@@ -757,7 +762,7 @@ sealed partial class Editor
         foreach (int i in idx) _doc.Tris.RemoveAt(i);
         _sel.RemoveWhere(k => KindOf(k) == Kind.User);
         Changed();
-        Say($"{idx.Count + autos + retail} triangoli eliminati.");
+        Say(T($"{idx.Count + autos + retail} triangles deleted.", $"{idx.Count + autos + retail} triangoli eliminati."));
     }
 
     void SetHidden(bool hide)
@@ -801,21 +806,24 @@ sealed partial class Editor
             foreach (var (m, p) in retail) _doc.Retex.Remove((m.Name, p));
             _retailDirty = true;
             Changed();
-            Say("Texture originale rimessa.");
+            Say(T("Original texture restored.", "Texture originale rimessa."));
             return;
         }
-        if (_brush == null) { Say("Prima prendi un pennello col contagocce."); return; }
+        if (_brush == null) { Say(T("Pick a brush with the eyedropper first.",
+            "Prima prendi un pennello col contagocce.")); return; }
         if (retail.Any(r => r.Mesh.Name != _brush.Mesh))
         {
-            Say($"Il pennello deve venire dalla stessa mesh ({retail[0].Mesh.Name}): ogni mesh ha le sue texture. "
-                + "Prendilo col contagocce da un poligono di quella mesh.");
+            Say(T($"The brush must come from the same mesh ({retail[0].Mesh.Name}): each mesh has its own textures. "
+                + "Pick it with the eyedropper from a polygon of that mesh.",
+                $"Il pennello deve venire dalla stessa mesh ({retail[0].Mesh.Name}): ogni mesh ha le sue texture. "
+                + "Prendilo col contagocce da un poligono di quella mesh."));
             return;
         }
         var mesh = retail[0].Mesh;
         int source = _brush.Poly;
         if ((uint)source >= (uint)mesh.PolyCount || !L!.MaterialOf(mesh, source).Textured)
         {
-            Say("Il pennello non ha una texture del gioco utilizzabile.");
+            Say(T("The brush has no usable game texture.", "Il pennello non ha una texture del gioco utilizzabile."));
             return;
         }
         int partner = TilePartner(mesh, source);
@@ -845,9 +853,11 @@ sealed partial class Editor
         foreach (var (p, r) in result) _doc.Retex[(mesh.Name, p)] = r;
         _retailDirty = true;
         Changed();
-        Say("Texture cambiata sugli originali: vale anche al centro 4:3."
+        Say(T($"Texture changed on the originals: it also applies in the 4:3 center.{(quads > 0 ? $" {quads} quads with the two halves of the texture." : partner < 0 ? " (The brush texture is a lone triangle.)" : "")} "
+            + "\"Turn corners\" turns it.",
+            "Texture cambiata sugli originali: vale anche al centro 4:3."
             + (quads > 0 ? $" {quads} quad con le due metà della texture." : partner < 0 ? " (La texture del pennello è un triangolo da sola.)" : "")
-            + " \"Gira angoli\" la gira.");
+            + " \"Gira angoli\" la gira."));
     }
 
     /// <summary>The polygon holding the other half of a polygon's texture tile: it shares an
@@ -1012,7 +1022,8 @@ sealed partial class Editor
             foreach (var v in _doc.Tris[i].V) { lo = Vector2.Min(lo, v.Uv); hi = Vector2.Max(hi, v.Uv); }
         // A side shorter than a texel stays as it is (dividing by it blew up).
         var size = hi - lo;
-        if (size.X < 1 || size.Y < 1) { Say("La texture di questi triangoli è troppo piccola da girare: prima mettici la texture del pennello."); return; }
+        if (size.X < 1 || size.Y < 1) { Say(T("The texture of these triangles is too small to turn: apply the brush texture first.",
+            "La texture di questi triangoli è troppo piccola da girare: prima mettici la texture del pennello.")); return; }
         foreach (int i in idx)
             for (int k = 0; k < 3; k++)
             {
@@ -1134,9 +1145,13 @@ sealed partial class Editor
             }
         }
         if (hits.Count == 0) return null;
-        return $"Attenzione: questi triangoli stanno sopra originali ({string.Join(", ", hits.Take(4))}{(hits.Count > 4 ? ", ..." : "")}). "
+        return T($"Warning: these triangles lie over originals ({string.Join(", ", hits.Take(4))}{(hits.Count > 4 ? ", ..." : "")}). "
+            + "In the 16:9 bands yours win, but in the 4:3 center the game always draws the original. To "
+            + "change it there too: select the original, pick the brush from the same mesh and use \"Apply "
+            + "brush texture to the original\".",
+            $"Attenzione: questi triangoli stanno sopra originali ({string.Join(", ", hits.Take(4))}{(hits.Count > 4 ? ", ..." : "")}). "
             + "Nelle bande 16:9 vincono i tuoi, ma al centro 4:3 il gioco disegna sempre l'originale. Per cambiarlo anche lì: "
-            + "seleziona l'originale, prendi il pennello dalla stessa mesh e usa \"Metti texture del pennello sull'originale\".";
+            + "seleziona l'originale, prendi il pennello dalla stessa mesh e usa \"Metti texture del pennello sull'originale\".");
     }
 
     int _cellsX, _cellsY;
@@ -1199,7 +1214,8 @@ sealed partial class Editor
         if (b == null) return;
         if (!QuadOf(idx, b, out var c, out var rgb, out _))
         {
-            Say("A celle serve un quad: seleziona i 2 triangoli di un rettangolo.");
+            Say(T("Tiling needs a quad: select the 2 triangles of a rectangle.",
+                "A celle serve un quad: seleziona i 2 triangoli di un rettangolo."));
             return;
         }
         var (autoX, autoY) = BrushCells();
@@ -1222,13 +1238,13 @@ sealed partial class Editor
                 var bl = V(s0, t1, new(lo.X, hi.Y));
                 var br = V(s1, t1, hi);
                 var tr = V(s1, t0, new(hi.X, lo.Y));
-                UserTri T(EdVertex a, EdVertex bb, EdVertex cc) => new()
+                UserTri Tri(EdVertex a, EdVertex bb, EdVertex cc) => new()
                 {
                     Mesh = b.Mesh, Poly = b.Poly, Behind = template.Behind, Rank = template.Rank,
                     Culled = template.Culled, Group = group, V = [a, bb, cc],
                 };
-                made.Add(T(tl, bl, br));
-                made.Add(T(tl, br, tr));
+                made.Add(Tri(tl, bl, br));
+                made.Add(Tri(tl, br, tr));
             }
         foreach (int i in idx.OrderByDescending(i => i)) _doc.Tris.RemoveAt(i);
         _sel.Clear();
@@ -1238,6 +1254,7 @@ sealed partial class Editor
             _doc.Tris.Add(t);
         }
         Changed();
-        Say(CoveredOriginals(made) ?? $"Quad diviso in {nx} x {ny} celle con la texture del pennello.");
+        Say(CoveredOriginals(made) ?? T($"Quad split into {nx} x {ny} cells with the brush texture.",
+            $"Quad diviso in {nx} x {ny} celle con la texture del pennello."));
     }
 }

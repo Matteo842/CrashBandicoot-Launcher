@@ -16,9 +16,11 @@ sealed partial class Editor
     void MarkLightSource()
     {
         var geo = SelectionGeo();
-        if (geo.Count == 0) { Say("Seleziona prima il pezzo con l'illuminazione giusta."); return; }
+        if (geo.Count == 0) { Say(T("Select the piece with the right lighting first.",
+            "Seleziona prima il pezzo con l'illuminazione giusta.")); return; }
         _lightSource = geo;
-        Say($"Sorgente dell'illuminazione: {geo.Count} triangoli. Ora seleziona i tuoi triangoli e premi \"Copia illuminazione\".");
+        Say(T($"Lighting source: {geo.Count} triangles. Now select your triangles and press \"Copy lighting\".",
+            $"Sorgente dell'illuminazione: {geo.Count} triangoli. Ora seleziona i tuoi triangoli e premi \"Copia illuminazione\"."));
     }
 
     /// <summary>Colours of the marked piece onto the selected own triangles. Each corner
@@ -28,7 +30,8 @@ sealed partial class Editor
     void CopyLightFromSource()
     {
         var targets = SelUser.ToList();
-        if (_lightSource == null || targets.Count == 0) { Say("Segna la sorgente e seleziona i tuoi triangoli da colorare."); return; }
+        if (_lightSource == null || targets.Count == 0) { Say(T("Mark the source and select your triangles to color.",
+            "Segna la sorgente e seleziona i tuoi triangoli da colorare.")); return; }
         var src = _lightSource.SelectMany(g => Enumerable.Range(0, 3).Select(k => (P: g.P[k], Uv: g.Uv[k], Rgb: g.Rgb[k]))).ToList();
         var srcCentre = src.Aggregate(Vector3.Zero, (s, v) => s + v.P) / src.Count;
         var dstCentre = targets.SelectMany(i => _doc.Tris[i].V).Aggregate(Vector3.Zero, (s, v) => s + v.Pos) / (targets.Count * 3);
@@ -68,8 +71,9 @@ sealed partial class Editor
             }
         }
         Changed();
-        Say($"Illuminazione copiata su {targets.Count} triangoli ({byTexture} vertici abbinati per texture"
-            + (byPlace > 0 ? $", {byPlace} per posizione" : "") + ").");
+        Say(T($"Lighting copied to {targets.Count} triangles ({byTexture} vertices matched by texture{(byPlace > 0 ? $", {byPlace} by position" : "")}).",
+            $"Illuminazione copiata su {targets.Count} triangoli ({byTexture} vertici abbinati per texture"
+            + (byPlace > 0 ? $", {byPlace} per posizione" : "") + ")."));
     }
 
     /// <summary>Each corner of the selected own triangles takes the colour of the original
@@ -78,7 +82,8 @@ sealed partial class Editor
     void LightFromNeighbours()
     {
         var targets = SelUser.ToList();
-        if (L == null || targets.Count == 0) { Say("Seleziona i tuoi triangoli da colorare."); return; }
+        if (L == null || targets.Count == 0) { Say(T("Select your triangles to color.",
+            "Seleziona i tuoi triangoli da colorare.")); return; }
         // Original corners with the normal of the surfaces they belong to.
         var corners = new List<(Vector3 P, Vector3 N, Vector3 Rgb)>();
         foreach (var m in _drawMeshes)
@@ -129,34 +134,41 @@ sealed partial class Editor
             }
         }
         Changed();
-        Say($"Illuminazione presa dagli originali vicini: {lit} vertici."
-            + (alone > 0 ? $" {alone} senza originali vicini sulla stessa superficie: allarga il raggio." : ""));
+        Say(T($"Lighting taken from nearby originals: {lit} vertices.{(alone > 0 ? $" {alone} have no original nearby on the same surface: widen the radius." : "")}",
+            $"Illuminazione presa dagli originali vicini: {lit} vertici."
+            + (alone > 0 ? $" {alone} senza originali vicini sulla stessa superficie: allarga il raggio." : "")));
     }
 
     void LightSelectionSection()
     {
-        ImGui.SeparatorText("Illuminazione");
-        if (ImGui.Button("Questa è la sorgente della luce")) MarkLightSource();
+        ImGui.SeparatorText(T("Lighting", "Illuminazione"));
+        if (ImGui.Button(W("This is the light source", "Questa è la sorgente della luce"))) MarkLightSource();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Ricorda i colori dei vertici (la luce) del pezzo selezionato:\noriginali, automatici o tuoi. Poi seleziona la tua copia e premi Copia illuminazione.");
+            ImGui.SetTooltip(T("Remembers the vertex colors (the light) of the selected piece:\noriginals, automatic or yours. "
+                + "Then select your copy and press Copy lighting.",
+                "Ricorda i colori dei vertici (la luce) del pezzo selezionato:\noriginali, automatici o tuoi. Poi seleziona la tua copia e premi Copia illuminazione."));
         if (_lightSource != null)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled($"{_lightSource.Count} tri.");
+            ImGui.TextDisabled(T($"{_lightSource.Count} tris.", $"{_lightSource.Count} tri."));
             ImGui.SameLine();
-            if (ImGui.SmallButton("togli##light")) _lightSource = null;
+            if (ImGui.SmallButton(W("clear##light", "togli##light"))) _lightSource = null;
         }
         if (!SelUser.Any()) return;
         ImGui.BeginDisabled(_lightSource == null);
-        if (ImGui.Button("Copia illuminazione dalla sorgente", new Vector2(-1, 0))) CopyLightFromSource();
+        if (ImGui.Button(W("Copy lighting from the source", "Copia illuminazione dalla sorgente"), new Vector2(-1, 0))) CopyLightFromSource();
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("Ogni vertice dei tuoi triangoli prende il colore del vertice della sorgente\ncon lo stesso punto della texture: va bene per copie spostate, girate o specchiate.");
-        if (ImGui.Button("Illuminazione dagli originali vicini")) LightFromNeighbours();
+            ImGui.SetTooltip(T("Each vertex of your triangles takes the color of the source vertex\nwith the same texture "
+                + "point: works for moved, rotated or mirrored copies.",
+                "Ogni vertice dei tuoi triangoli prende il colore del vertice della sorgente\ncon lo stesso punto della texture: va bene per copie spostate, girate o specchiate."));
+        if (ImGui.Button(W("Lighting from nearby originals", "Illuminazione dagli originali vicini"))) LightFromNeighbours();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Ogni vertice prende la media dei colori degli originali vicini\nsulla stessa superficie (stessa direzione), entro il raggio: si intona col posto dove sta.");
+            ImGui.SetTooltip(T("Each vertex takes the average color of the nearby originals\non the same surface (same direction), "
+                + "within the radius: it blends in with its place.",
+                "Ogni vertice prende la media dei colori degli originali vicini\nsulla stessa superficie (stessa direzione), entro il raggio: si intona col posto dove sta."));
         ImGui.SameLine();
         ImGui.SetNextItemWidth(90 * S);
-        ImGui.DragFloat("raggio##light", ref _lightRadius, 5, 50, 5000, "%.0f");
+        ImGui.DragFloat(W("radius##light", "raggio##light"), ref _lightRadius, 5, 50, 5000, "%.0f");
     }
 }

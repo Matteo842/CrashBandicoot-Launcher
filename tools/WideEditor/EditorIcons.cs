@@ -1,6 +1,6 @@
 // Icons and theme: glyphs from Windows' own icon font (Segoe MDL2 Assets, segmdl2.ttf),
 // drawn centred on their real bounds, plus icon buttons and toggles with tooltips.
-// Without the font every icon button falls back to its text label.
+// Without the font the editor's own drawings are used (IconArt.cs).
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -40,7 +40,7 @@ sealed partial class Editor
 {
     const float IconBake = 26;
     static ImFontPtr _iconFont;
-    static bool _hasIcons;
+    static bool _hasIconFont;
 
     /// <summary>Called by the ImGui controller before it builds the font texture.</summary>
     static unsafe void LoadIconFont(float ui)
@@ -59,7 +59,7 @@ sealed partial class Editor
         cfg.OversampleV = 2;
         _iconFont = io.Fonts.AddFontFromFileTTF(path, MathF.Round(IconBake * ui), cfg, (IntPtr)ranges);
         cfg.Destroy();
-        _hasIcons = _iconFont.NativePtr != null;
+        _hasIconFont = _iconFont.NativePtr != null;
     }
 
     /// <summary>Neutral greys with a blue accent, like Photoshop's dark interface.</summary>
@@ -130,7 +130,11 @@ sealed partial class Editor
     /// <summary>Draws a glyph centred on <paramref name="centre"/> using its real ink bounds.</summary>
     static void DrawIcon(ImDrawListPtr dl, string icon, Vector2 centre, float size, uint col)
     {
-        if (!_hasIcons) return;
+        if (!_hasIconFont)
+        {
+            IconArt.Draw(dl, icon, centre, size * 1.15f, col);
+            return;
+        }
         var g = _iconFont.FindGlyph(icon[0]);
         float k = size / _iconFont.FontSize;
         var ink = new Vector2(g.X0 + g.X1, g.Y0 + g.Y1) / 2 * k;
@@ -141,11 +145,12 @@ sealed partial class Editor
     static void Tip(string label, string? help)
     {
         if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort)) return;
+        label = VisibleText(label);
         ImGui.SetTooltip(string.IsNullOrEmpty(help) ? label : $"{label}\n\n{help}");
     }
 
     /// <summary>Square button with an icon; <paramref name="label"/> is its tooltip title
-    /// (and its text when the icon font is missing). <paramref name="on"/> paints it blue.</summary>
+    /// and its id. <paramref name="on"/> paints it blue.</summary>
     bool IconButton(string icon, string label, string? help = null, bool on = false, float side = 0, uint? tint = null)
     {
         if (side <= 0) side = ImGui.GetFrameHeight();
@@ -156,14 +161,9 @@ sealed partial class Editor
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, AccentHover);
         }
         else ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        bool hit;
-        if (_hasIcons)
-        {
-            hit = ImGui.Button($"##{icon}{label}", new Vector2(side));
-            DrawIcon(ImGui.GetWindowDrawList(), icon, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2,
-                MathF.Round(side * 0.6f), tint ?? ImGui.GetColorU32(ImGuiCol.Text));
-        }
-        else hit = ImGui.Button($"{label}##{icon}", new Vector2(0, side));
+        bool hit = ImGui.Button($"###{icon}{IdOf(label)}", new Vector2(side));
+        DrawIcon(ImGui.GetWindowDrawList(), icon, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2,
+            MathF.Round(side * 0.6f), tint ?? ImGui.GetColorU32(ImGuiCol.Text));
         ImGui.PopStyleColor(on ? 3 : 1);
         Tip(label, help);
         return hit;
@@ -179,13 +179,7 @@ sealed partial class Editor
     /// <summary>Normal button with an icon before the text. width -1 = whole row.</summary>
     bool IconTextButton(string icon, string text, string? help = null, float width = 0, bool on = false)
     {
-        string shown = text.Split("##")[0];
-        if (!_hasIcons)
-        {
-            bool plain = ImGui.Button(text, new Vector2(width, 0));
-            Tip(shown, help);
-            return plain;
-        }
+        string shown = VisibleText(text);
         var pad = ImGui.GetStyle().FramePadding;
         float h = ImGui.GetFrameHeight(), iconSide = ImGui.GetFontSize() * 1.15f, gap = ImGui.GetStyle().ItemInnerSpacing.X;
         float w = width != 0 ? width : pad.X * 2 + iconSide + gap + ImGui.CalcTextSize(shown).X;
@@ -194,7 +188,7 @@ sealed partial class Editor
             ImGui.PushStyleColor(ImGuiCol.Button, Accent);
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, AccentHover);
         }
-        bool hit = ImGui.Button($"##{text}", new Vector2(w, h));
+        bool hit = ImGui.Button($"###{IdOf(text)}", new Vector2(w, h));
         if (on) ImGui.PopStyleColor(2);
         var min = ImGui.GetItemRectMin();
         var dl = ImGui.GetWindowDrawList();
@@ -209,17 +203,9 @@ sealed partial class Editor
     void IconLabel(string icon, string label)
     {
         float h = ImGui.GetFrameHeight();
-        if (_hasIcons)
-        {
-            ImGui.Dummy(new Vector2(h));
-            DrawIcon(ImGui.GetWindowDrawList(), icon, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2,
-                MathF.Round(h * 0.6f), ImGui.GetColorU32(ImGuiCol.TextDisabled));
-        }
-        else
-        {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextDisabled(label);
-        }
+        ImGui.Dummy(new Vector2(h));
+        DrawIcon(ImGui.GetWindowDrawList(), icon, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2,
+            MathF.Round(h * 0.6f), ImGui.GetColorU32(ImGuiCol.TextDisabled));
         Tip(label, null);
         ImGui.SameLine();
     }

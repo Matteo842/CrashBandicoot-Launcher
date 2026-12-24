@@ -1,77 +1,98 @@
-# Editor 16:9 (WideEditor)
+# 16:9 editor (WideEditor)
 
-Editor grafico per sistemare a mano i buchi delle bande laterali 16:9.
+*[Italiano](README.it.md)*
 
-Avvio: doppio clic su `editor.bat` nella cartella principale (compila e apre l'editor),
-oppure direttamente `tools/WideEditor/bin/Release/net10.0/WideEditor.exe`.
-Il disco viene preso dalle impostazioni del launcher (`CdPath`).
+Graphical editor to fix the holes in the 16:9 side bands by hand.
 
-## Cosa salva
+Start it with a double-click on `editor.bat` in the main folder (builds and opens the editor),
+or run `tools/WideEditor/bin/Release/net10.0/WideEditor.exe`.
+The disc comes from the launcher's settings (`CdPath`). Levels are read from your own disc
+while the editor runs; no game data is saved.
 
-`RecompOne.Runtime/WideEdits/level_NN.json` (finisce dentro il gioco alla prossima
-compilazione) e una copia in `CrashBandicoot.Launcher/bin/<Release|Debug>/net10.0-windows/WideEdits/`:
-il gioco aperto la rilegge entro mezzo secondo dal salvataggio, senza riavviare.
+## What it saves
 
-Per ogni mesh del livello:
+`RecompOne.Runtime/WideEdits/level_NN.json` (goes into the game at the next build) and a copy in
+`CrashBandicoot.Launcher/bin/<Release|Debug>/net10.0-windows/WideEdits/`: a running game reads it
+again within half a second of saving, without a restart.
 
-- `triangles`: triangoli tuoi, con la texture di un poligono della stessa mesh
-  (`poly`), posizioni assolute, UV nella pagina texture (V 0-127), colori (128 = neutro);
-  `behind` = disegnato dietro la scena (riempie solo i buchi), altrimenti vera profondità;
-- `hidden`: poligoni originali non disegnati nelle bande 16:9;
-- `hiddenRepairs`: riparazioni automatiche spente (poligono + centro del triangolo).
+For each mesh of the level:
 
-Lo legge `FramePacing.NativeWideUserEdits.cs`. Un triangolo si vede solo quando la sua
-mesh è disegnata (zona della camera + zone vicine), come nell'editor in "Come nel gioco".
+- `triangles`: your triangles, with the texture of a polygon of the same mesh (`poly`), absolute
+  positions, UVs inside the texture page (V 0-127), colors (128 = neutral);
+  `behind` = drawn behind the scene (only fills holes), otherwise true depth;
+- `hidden`: original polygons not drawn in the 16:9 bands;
+- `hiddenRepairs`: automatic repairs switched off (polygon + center of the triangle).
 
-## Interfaccia
+`FramePacing.NativeWideUserEdits.cs` reads it. A triangle shows only when its mesh is drawn
+(the camera's zone + neighbor zones), as in the editor with "As in the game".
 
-Come Photoshop: in alto il menu (File, Modifica, Selezione, Vista, Aiuto) e la barra opzioni
-(livello, salva, annulla/ripeti, aggancio, griglia, cosa si può selezionare, opzioni dello
-strumento attivo); a sinistra la striscia degli strumenti a icone e sotto il pennello (clic =
-contagocce); a destra i pannelli Strumento, Vista, Camera, Selezione. Passa il mouse su
-un'icona per il nome e la spiegazione. Le icone vengono dal font di Windows `segmdl2.ttf`;
-senza quel font i pulsanti mostrano il testo.
+## Interface
 
-## Comandi
+Like Photoshop: at the top the menu (File, Edit, Selection, View, Language, Help) and the options
+bar (level, save, undo/redo, snap, grid, what can be selected, options of the active tool); on the
+left the strip of tool icons with the brush below it (click = eyedropper); on the right the panels
+Tool, View, Camera, Selection. Hover over an icon for its name and explanation. The icons come from
+the Windows font `segmdl2.ttf`; without that font the editor uses its own drawings (`IconArt.cs`).
 
-- Tasto destro trascinato: guarda intorno (W A S D Q E per volare, Shift veloce).
-- Rotella: avanti/indietro verso il mouse. Tasto centrale: sposta la vista.
-- Clic sinistro: seleziona; trascinando nel vuoto: rettangolo. Ctrl+clic aggiunge o toglie, Shift+clic aggiunge, Alt+rettangolo toglie.
-- Tasto destro senza trascinare: menu (duplica, elimina, ruota, specchia, texture, profondità...).
-- Gizmo su qualsiasi selezione: W sposta (frecce, quadratini = piani, quadrato centrale = schermo),
-  E ruota (anelli, passo in gradi), R scala. Gli automatici trascinati diventano tuoi; gli originali
-  si copiano (l'originale resta). Alt+trascina: sposta una copia. Aggancio ai vertici.
-- Ctrl+Z / Ctrl+Y / Ctrl+S / Ctrl+D (copia) / Canc / F (inquadra) / L (seleziona collegati) / Esc.
+## Language
 
-## Terreno e pulizia
+English or Italian, from the Language menu or the start screen. New users get English; whoever used
+the editor when it was only in Italian keeps Italian. In the code every text stands next to its
+translation: `T("Save", "Salva")`, or `W(...)` for the labels of buttons and other widgets
+(`Lang.cs`). `dotnet run --project tools/WideEditor.TextCheck` finds texts missing in one
+language. Saved files do not depend on the language.
 
-- **Estendi il bordo** (pannello Selezione > Terreno, o tasto destro): i bordi liberi della
-  selezione continuano con nuove celle grandi come quella dietro, texture specchiata, altezza
-  che continua / si spegne / piatta. Di default solo verso le bande (sinistra e destra).
-  Salta i bordi dei buchi interni, i triangoli isolati e le file che finirebbero sopra altra
-  geometria (quindi prima elimina gli automatici che coprono quel bordo).
-- **Ponte tra due pezzi** (Selezione > Ponte, o tasto destro): seleziona i due pezzi insieme
-  (oppure segna prima il pezzo A) e premi "Crea ponte": riempie lo spazio tra i bordi che si
-  guardano, attaccato a tutti i loro vertici, altezza curva (segue le pendenze) o dritta, texture
-  del pennello o del pezzo A, specchiata cella per cella. **Strumento Ponte (clic sui vertici)**:
-  clic sui vertici del bordo A in fila, Invio, clic sui vertici del bordo B, Invio
-  (Backspace toglie l'ultimo, Esc ricomincia).
-- **Scolpisci terreno** (strumento): tieni premuto sui tuoi triangoli per alzare, abbassare,
-  lisciare o appiattire (solo in altezza). Gli automatici toccati diventano tuoi; i vertici
-  attaccati agli originali restano fermi. Ctrl = al contrario, Shift = liscia, Ctrl+rotella = raggio.
-- **Completa dal gemello** (Selezione > Completa dal gemello, o tasto destro): seleziona il
-  modello tagliato (clic, poi L) e premi "Cerca il gemello". Cerca solo nelle mesh caricate
-  un'altra copia dello stesso modello (stesse texture e forma, spostata, girata o specchiata):
-  in blu il gemello, in verde chiaro i suoi triangoli che al pezzo mancano, già al posto giusto.
-  Poi componi il puzzle: finché l'anteprima è aperta si possono cliccare **solo i pezzi verdi**.
-  Clic = sceglie/toglie il quadrato (bianco sotto il mouse, verde pieno se scelto), doppio clic
-  o Alt = tutto il pezzo con quella texture, rettangolo = sceglie quelli dentro (Alt = toglie).
-  < > passa agli altri gemelli (i pezzi scelti restano: puoi prenderli da più gemelli),
-  "Vai al gemello" / "Torna al pezzo" spostano la camera, "quanto cercare attorno" limita il
-  verde. Invio o "Aggiungi i N scelti" li crea come tuoi (un gruppo, selezionati); Esc chiude.
-  "Solo dove manca, attorno alla selezione" (acceso di base): trova i bordi aperti (arancio)
-  attorno ai vertici selezionati e propone solo i pezzi attaccati a quei bordi (e quelli
-  attaccati a loro); i gemelli che lì non aggiungono niente spariscono dalla lista.
-- **Seleziona collegati (L)**: aggiunge tutto ciò che è attaccato (tuoi con tuoi, automatici
-  della stessa mesh, originali nella loro mesh). **Automatici della mesh**: tutti in blocco.
-- **Rettangolo attraverso** (Selezionabili): il rettangolo prende anche quello che sta dietro.
+## As a mod
+
+`python tools/WideEditor/Mod/make_mod.py <folder>` collects the same sources as the mod
+`matteo842.wide-editor`. The launcher compiles it like any code mod and runs the editor in a second
+process of its own program (`IModTool`), so nothing but source code is in the zip. With the mod on,
+press **Open** in the launcher (Mods > Installed), or hold F12 in a level to open the editor at that
+camera. The mod does not use the repository: the disc
+comes from the launcher's settings and changes are saved in `WideEdits/` next to the game, starting
+from the ones built into the game. File > "Back to the changes built into the game", then Save, removes a
+level's own file. American disc only (NTSC-U).
+
+## Controls
+
+- Right-drag: look around (W A S D Q E to fly, Shift fast).
+- Wheel: forward/back toward the mouse. Middle-drag: pan the view.
+- Left click: select; drag on empty space: box. Ctrl+click adds or removes, Shift+click adds, Alt+box removes.
+- Right-click without dragging: menu (duplicate, delete, rotate, mirror, texture, depth...).
+- Gizmo on any selection: W moves (arrows, small squares = planes, center square = screen),
+  E rotates (rings, step in degrees), R scales. Dragged automatic triangles become yours; originals
+  are copied (the original stays). Alt+drag: moves a copy. Snaps to vertices.
+- Ctrl+Z / Ctrl+Y / Ctrl+S / Ctrl+D (copy) / Del / F (frame selection) / L (select linked) / Esc.
+
+## Terrain and clean-up
+
+- **Extend the edge** (Selection panel > Terrain, or right-click): the free edges of the selection
+  continue with new cells as big as the one behind them, mirrored texture, height that continues,
+  fades out or stays flat. By default only toward the bands (left and right). Skips the edges of
+  inner holes, lone triangles and rows that would end up over other geometry (so first delete the
+  automatic triangles covering that edge).
+- **Bridge between two pieces** (Selection > Bridge, or right-click): select both pieces together
+  (or mark piece A first) and press "Create bridge": it fills the space between the facing edges,
+  attached to all their vertices, with curved (follows the slopes) or straight height and the texture
+  of the brush or of piece A, mirrored cell by cell. **Bridge tool (click the vertices)**: click the
+  vertices of edge A in a row, Enter, click the vertices of edge B, Enter (Backspace removes the
+  last one, Esc starts over).
+- **Sculpt terrain** (tool): hold on your triangles to raise, lower, smooth or flatten them (height
+  only). Touched automatic triangles become yours; vertices attached to originals stay still.
+  Ctrl = invert, Shift = smooth, Ctrl+wheel = radius.
+- **Complete from twin** (Selection > Complete from twin, or right-click): select the cut model
+  (click, then L) and press "Find the twin". It looks in the whole level for another copy of the
+  same model (same textures and shape, moved, rotated or mirrored): the twin in blue, and in light
+  green its triangles that the piece is missing, already in the right place. Then put the puzzle
+  together: while the preview is open **only the green pieces** can be clicked. Click = choose or
+  unchoose the square (white under the mouse, solid green when chosen), double-click or Alt = the
+  whole piece with that texture, box = choose those inside (Alt = remove). < > goes through the
+  other twins (chosen pieces stay: you can take them from several twins), "Go to the twin" / "Back
+  to the piece" move the camera, "search range" limits the green. Enter or "Add the N chosen"
+  creates them as yours (one group, selected); Esc closes.
+  "Only where missing, around the selection" (on by default): finds the open edges (orange) around
+  the selected vertices and offers only the pieces attached to those edges (and those attached to
+  them); twins that add nothing there disappear from the list.
+- **Select linked (L)**: adds everything attached (yours with yours, automatic of the same mesh,
+  originals within their mesh). **Automatic of the mesh**: all of them at once.
+- **Box select through** (Selectable): the box also takes what is behind.

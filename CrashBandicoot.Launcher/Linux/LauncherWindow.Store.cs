@@ -359,6 +359,12 @@ sealed partial class LauncherWindow
                             _installedChanged();
                             Rebuild(focusPrimary: true);
                         }));
+                    if (StoreUi.OpenableTools().Contains(e.Id))
+                    {
+                        ThemeButton openTool = null!;
+                        openTool = Button("Open", primary: true, 140, () => _w.OpenTool(openTool, e.Id));
+                        actions.Children.Add(openTool);
+                    }
                     actions.Children.Add(Button("Uninstall", primary: false, 140, () =>
                     {
                         _mode = Mode.ConfirmRemove;

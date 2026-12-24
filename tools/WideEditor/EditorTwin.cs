@@ -57,7 +57,7 @@ sealed partial class Editor
         // Made by "Riempi il buco col pezzo" (EditorFill.cs), not copied from a twin.
         public bool Fill;
         public string FillNote = "";
-        public string FillTitle = "Riempimento";
+        public string FillTitle = T("Fill", "Riempimento");
         // Metà specchiata: the mirror plane's normal (for checks).
         public Vector3 MirrorN, MirrorC;
         // Fill pieces cut from one triangle (at the texture cells): one click takes them all.
@@ -441,14 +441,18 @@ sealed partial class Editor
     /// its own thread (the editor keeps answering); the result shows up when it is done.</summary>
     void FindTwin(bool fill = false, bool mirror = false)
     {
-        if (_twinJob != null) { Say("Sto ancora cercando il gemello, un attimo..."); return; }
+        if (_twinJob != null) { Say(T("Still looking for the twin, one moment...",
+            "Sto ancora cercando il gemello, un attimo...")); return; }
         _twin = null;
-        if (L == null || _sel.Count == 0) { Say("Seleziona prima il pezzo tagliato (clic, poi L per i collegati)."); return; }
+        if (L == null || _sel.Count == 0) { Say(T("Select the cut piece first (click, then L for the linked ones).",
+            "Seleziona prima il pezzo tagliato (clic, poi L per i collegati).")); return; }
         var s = new TwinSearch { Level = L, SelKeys = [.. _sel], DocVersion = _docVersion, Removed = [.. _doc.Removed] };
         foreach (var key in _sel.OrderBy(k => k))
             if (SelTwinTri(key) is { } t) s.Sel.Add(t);
-        if (s.Sel.Count == 0) { Say("Nella selezione non c'è niente con una texture del gioco da cercare."); return; }
-        if (s.Sel.Count > 3000) { Say($"Selezione troppo grande ({s.Sel.Count} triangoli): seleziona solo il modello tagliato."); return; }
+        if (s.Sel.Count == 0) { Say(T("Nothing in the selection has a game texture to search for.",
+            "Nella selezione non c'è niente con una texture del gioco da cercare.")); return; }
+        if (s.Sel.Count > 3000) { Say(T($"The selection is too big ({s.Sel.Count} triangles): select only the cut model.",
+            $"Selezione troppo grande ({s.Sel.Count} triangoli): seleziona solo il modello tagliato.")); return; }
         s.SelMin = new(float.MaxValue);
         s.SelMax = new(float.MinValue);
         foreach (var t in s.Sel)
@@ -479,7 +483,7 @@ sealed partial class Editor
                 if (GeoOf(key) is { } g)
                     for (int k = 0; k < 3; k++) rgb[KeyOf(g.P[k])] = g.Rgb[k];
             _twinJob = Task.Run(() => MirrorCompute(s, pool, reach, behind, rgb));
-            Say("Cerco il taglio del modello e lo specchio...");
+            Say(T("Looking for the model's cut and its mirror...", "Cerco il taglio del modello e lo specchio..."));
             return;
         }
         if (fill)
@@ -489,11 +493,14 @@ sealed partial class Editor
                 if (GeoOf(key) is { } g)
                     for (int k = 0; k < 3; k++) selRgb.Add((g.P[k], g.Rgb[k]));
             _twinJob = Task.Run(() => FillCompute(s, pool, reach, behind, selRgb));
-            Say("Cerco il buco attorno al pezzo e lo riempio con la sua texture...");
+            Say(T("Looking for the hole around the piece and filling it with its texture...",
+                "Cerco il buco attorno al pezzo e lo riempio con la sua texture..."));
             return;
         }
         _twinJob = Task.Run(() => TwinCompute(s, pool, reach, texOnly, behind, holes));
-        Say(pool == null ? "Cerco il gemello in tutto il livello (la prima volta ci mette di più)..." : "Cerco il gemello in tutto il livello...");
+        Say(pool == null ? T("Looking for the twin in the whole level (the first time takes longer)...",
+            "Cerco il gemello in tutto il livello (la prima volta ci mette di più)...") : T("Looking for the twin in the whole level...",
+            "Cerco il gemello in tutto il livello..."));
     }
 
     /// <summary>Called every frame: takes the finished search, if any.</summary>
@@ -501,14 +508,16 @@ sealed partial class Editor
     {
         if (_twinJob is not { IsCompleted: true } job) return;
         _twinJob = null;
-        if (job.IsFaulted) { Say("Ricerca del gemello fallita: " + job.Exception?.InnerException?.Message); return; }
+        if (job.IsFaulted) { Say(T($"Twin search failed: {job.Exception?.InnerException?.Message}",
+            "Ricerca del gemello fallita: " + job.Exception?.InnerException?.Message)); return; }
         var s = job.Result;
         if (s.Level != L) return;
         _twinPool = s.P;
         if (s.Hyps.Count == 0) { Say(s.Message); return; }
         if (s.DocVersion != _docVersion || !_sel.SetEquals(s.SelKeys))
         {
-            Say("La selezione è cambiata durante la ricerca: premi di nuovo \"Cerca il gemello\".");
+            Say(T("The selection changed during the search: press \"Find the twin\" again.",
+                "La selezione è cambiata durante la ricerca: premi di nuovo \"Cerca il gemello\"."));
             return;
         }
         _twin = s;
@@ -626,8 +635,10 @@ sealed partial class Editor
         s.Hyps = [.. ordered.Where(h => seen.Add(string.Join(",", h.Matched.Distinct().Order())))];
         if (s.Hyps.Count == 0)
             s.Message = hyps.Count == 0 || shortlist.Count == 0
-                ? "Nessun gemello in tutto il livello: nessun altro modello uguale."
-                : "Ho trovato copie uguali, ma nessuna ha pezzi in più di questo. Prova ad aumentare \"quanto cercare attorno\".";
+                ? T("No twin in the whole level: there is no other identical model.",
+                    "Nessun gemello in tutto il livello: nessun altro modello uguale.")
+                : T("Found identical copies, but none has more pieces than this one. Try raising \"search range\".",
+                    "Ho trovato copie uguali, ma nessuna ha pezzi in più di questo. Prova ad aumentare \"quanto cercare attorno\".");
         return s;
     }
 
@@ -801,21 +812,29 @@ sealed partial class Editor
         if (CurrentTwin() is not { } h) return;
         if (h.Fill)
         {
-            Say($"{h.FillTitle}: {h.Add.Count} pezzi possibili, {h.FillNote}. "
-                + "Clic sui pezzi verdi per sceglierli, Invio = aggiungi, Esc = chiudi.");
+            Say(T($"{h.FillTitle}: {h.Add.Count} possible pieces, {h.FillNote}. Click the green pieces to choose "
+                + "them, Enter = add, Esc = close.",
+                $"{h.FillTitle}: {h.Add.Count} pezzi possibili, {h.FillNote}. "
+                + "Clic sui pezzi verdi per sceglierli, Invio = aggiungi, Esc = chiudi."));
             return;
         }
-        Say($"Gemello {_twin!.Index + 1} di {_twin.Hyps.Count}: {h.Votes} triangoli su {_twin.Sel.Count} uguali"
+        Say(T($"Twin {_twin!.Index + 1} of {_twin.Hyps.Count}: {h.Votes} of {_twin.Sel.Count} triangles match{(h.ToTwin.Mirror ? " (mirrored)" : "")}, "
+            + $"{h.Add.Count} possible pieces{(h.Mine.Count > 0 ? $", {h.Mine.Count} already made by you there (yellow)" : "")}{HolesNote()}. "
+            + "Click the green or yellow pieces to choose them.",
+            $"Gemello {_twin!.Index + 1} di {_twin.Hyps.Count}: {h.Votes} triangoli su {_twin.Sel.Count} uguali"
             + $"{(h.ToTwin.Mirror ? " (specchiato)" : "")}, {h.Add.Count} pezzi possibili"
-            + (h.Mine.Count > 0 ? $", {h.Mine.Count} già fatti da te là (gialli)" : "") + HolesNote() + ". Clic sui pezzi verdi o gialli per sceglierli.");
+            + (h.Mine.Count > 0 ? $", {h.Mine.Count} già fatti da te là (gialli)" : "") + HolesNote() + ". Clic sui pezzi verdi o gialli per sceglierli."));
     }
 
     string HolesNote()
     {
         if (!_twinHoles || _twin == null) return "";
-        if (_twin.Holes.Count == 0) return " (nessun bordo aperto attorno alla selezione: mostro tutto)";
-        if (_twin.HolesOff) return $" (niente attaccato ai {_twin.Holes.Count} bordi aperti: mostro tutto)";
-        return $", solo quelli attaccati ai {_twin.Holes.Count} bordi aperti (arancio)";
+        if (_twin.Holes.Count == 0) return T(" (no open edge around the selection: showing everything)",
+            " (nessun bordo aperto attorno alla selezione: mostro tutto)");
+        if (_twin.HolesOff) return T($" (nothing attached to the {_twin.Holes.Count} open edges: showing everything)",
+            $" (niente attaccato ai {_twin.Holes.Count} bordi aperti: mostro tutto)");
+        return T($", only those attached to the {_twin.Holes.Count} open edges (orange)",
+            $", solo quelli attaccati ai {_twin.Holes.Count} bordi aperti (arancio)");
     }
 
     void TwinStep(int d)
@@ -951,7 +970,9 @@ sealed partial class Editor
         foreach (int j in cell)
             if (take) _twin.Chosen[list[j].Key] = list[j].T.Clone();
             else _twin.Chosen.Remove(list[j].Key);
-        Say($"{(take ? "Scelti" : "Tolti")} {cell.Count} triangoli. Scelti in tutto: {_twin.Chosen.Count}. Invio = aggiungi, Esc = chiudi.");
+        Say(T($"{(take ? "Chosen" : "Removed")} {cell.Count} triangles. Chosen in total: {_twin.Chosen.Count}. "
+            + "Enter = add, Esc = close.",
+            $"{(take ? "Scelti" : "Tolti")} {cell.Count} triangoli. Scelti in tutto: {_twin.Chosen.Count}. Invio = aggiungi, Esc = chiudi."));
     }
 
     /// <summary>Rectangle over the green pieces: chooses those inside (Alt: leaves them out).</summary>
@@ -968,7 +989,8 @@ sealed partial class Editor
             if (Alt) _twin.Chosen.Remove(k); else _twin.Chosen[k] = t.Clone();
             n++;
         }
-        Say($"{(Alt ? "Tolti" : "Scelti")} {n} triangoli col rettangolo. Scelti in tutto: {_twin.Chosen.Count}.");
+        Say(T($"{(Alt ? "Removed" : "Chosen")} {n} triangles with the box. Chosen in total: {_twin.Chosen.Count}.",
+            $"{(Alt ? "Tolti" : "Scelti")} {n} triangoli col rettangolo. Scelti in tutto: {_twin.Chosen.Count}."));
     }
 
     void TwinChooseAll(bool on)
@@ -983,7 +1005,8 @@ sealed partial class Editor
     {
         if (CurrentTwin() == null || _twin!.Chosen.Count == 0)
         {
-            Say("Nessun pezzo scelto: clic sui pezzi verdi (o rettangolo) per sceglierli.");
+            Say(T("No piece chosen: click the green pieces (or draw a box) to choose them.",
+                "Nessun pezzo scelto: clic sui pezzi verdi (o rettangolo) per sceglierli."));
             return;
         }
         BeginChange();
@@ -1001,90 +1024,128 @@ sealed partial class Editor
         bool filled = _twin.Hyps[_twin.Index].Fill;
         _twin = null;
         Changed();
-        Say($"Aggiunti {count} triangoli {(filled ? "di riempimento" : "dal gemello")} (selezionati, gruppo {group})."
+        Say(T($"Added {count} {(filled ? "fill triangles" : "triangles from the twin")} (selected, group "
+            + $"{group}).{(!filled && other > 0 ? $" {other} have a texture that the piece's mesh does not use: they stay tied to the twin's mesh." : "")} "
+            + "Light: \"Lighting from nearby originals\" if the color does not match.",
+            $"Aggiunti {count} triangoli {(filled ? "di riempimento" : "dal gemello")} (selezionati, gruppo {group})."
             + (!filled && other > 0 ? $" {other} hanno una texture che la mesh del pezzo non usa: restano legati alla mesh del gemello." : "")
-            + " Luce: \"Illuminazione dagli originali vicini\" se il colore non si intona.");
+            + " Luce: \"Illuminazione dagli originali vicini\" se il colore non si intona."));
     }
 
     void TwinSelectionSection()
     {
-        ImGui.SeparatorText("Completa dal gemello");
-        if (ImGui.Button("Cerca il gemello (modello uguale)", new Vector2(-1, 0))) FindTwin();
+        ImGui.SeparatorText(T("Complete from twin", "Completa dal gemello"));
+        if (ImGui.Button(W("Find the twin (identical model)", "Cerca il gemello (modello uguale)"), new Vector2(-1, 0))) FindTwin();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Seleziona il modello tagliato (clic, poi L per i collegati) e premi qui.\n"
+            ImGui.SetTooltip(T("Select the cut model (click, then L for the linked ones) and press here.\nSearches the whole "
+                + "level for another copy of the same model (same textures and shape,\neven rotated or mirrored) "
+                + "and shows in green the pieces this one is missing.\nTwins with original pieces come first, "
+                + "and among those the closest to the piece.\nTriangles you made by hand there are yellow; choose "
+                + "them with the mouse like the green ones.\nThen choose with the mouse which green pieces you "
+                + "want: only those are added.",
+                "Seleziona il modello tagliato (clic, poi L per i collegati) e premi qui.\n"
                 + "Cerca in tutto il livello un'altra copia dello stesso modello (stesse texture e forma,\n"
                 + "anche girata o specchiata) e mostra in verde i pezzi che a questo mancano.\n"
                 + "Vengono prima i gemelli con pezzi originali, e tra quelli il più vicino al pezzo.\n"
                 + "I tuoi triangoli fatti a mano là sono in giallo, da scegliere col mouse come i verdi.\n"
-                + "Poi scegli col mouse quali pezzi verdi vuoi: si aggiungono solo quelli.");
+                + "Poi scegli col mouse quali pezzi verdi vuoi: si aggiungono solo quelli."));
         // Options always visible: also usable before a search, or after one that found nothing.
         ImGui.SetNextItemWidth(120 * S);
-        ImGui.SliderFloat("quanto cercare attorno##twin", ref _twinReach, 0.1f, 3, "%.1f x");
+        ImGui.SliderFloat(W("search range##twin", "quanto cercare attorno##twin"), ref _twinReach, 0.1f, 3, "%.1f x");
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Fin dove prendere i pezzi del gemello, rispetto alla grandezza del pezzo selezionato.\n"
-                + "Se la ricerca non ha trovato niente, alzalo e premi di nuovo \"Cerca il gemello\".");
-        ImGui.Checkbox("Solo dove manca, attorno alla selezione##twin", ref _twinHoles);
+            ImGui.SetTooltip(T("How far to take pieces from the twin, relative to the size of the selected piece.\nIf the "
+                + "search found nothing, raise it and press \"Find the twin\" again.",
+                "Fin dove prendere i pezzi del gemello, rispetto alla grandezza del pezzo selezionato.\n"
+                + "Se la ricerca non ha trovato niente, alzalo e premi di nuovo \"Cerca il gemello\"."));
+        ImGui.Checkbox(W("Only where missing, around the selection##twin",
+            "Solo dove manca, attorno alla selezione##twin"), ref _twinHoles);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Cerca i bordi aperti (in arancio) attorno ai vertici selezionati e propone solo i pezzi\n"
+            ImGui.SetTooltip(T("Finds the open edges (orange) around the selected vertices and offers only the twin's pieces\nattached "
+                + "to those edges, and those attached to them: it fills the hole from its edge.\nWhen you change "
+                + "it, the next search also uses it to sort the twins.",
+                "Cerca i bordi aperti (in arancio) attorno ai vertici selezionati e propone solo i pezzi\n"
                 + "del gemello attaccati a quei bordi, e quelli attaccati a loro: riempie il buco dal bordo.\n"
-                + "Cambiandolo vale per la prossima ricerca anche per l'ordine dei gemelli.");
-        ImGui.Checkbox("Solo le texture del pezzo##twin", ref _twinTexOnly);
+                + "Cambiandolo vale per la prossima ricerca anche per l'ordine dei gemelli."));
+        ImGui.Checkbox(W("Only the piece's textures##twin", "Solo le texture del pezzo##twin"), ref _twinTexOnly);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Prende dal gemello solo triangoli con texture che il pezzo selezionato già usa.");
-        if (ImGui.Button("Riempi il buco col pezzo (senza gemello)", new Vector2(-1, 0))) FindTwin(true);
+            ImGui.SetTooltip(T("Takes from the twin only triangles with a texture the selected piece already uses.",
+                "Prende dal gemello solo triangoli con texture che il pezzo selezionato già usa."));
+        if (ImGui.Button(W("Fill the hole with this piece (no twin)", "Riempi il buco col pezzo (senza gemello)"), new Vector2(-1, 0))) FindTwin(true);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Per i buchi senza un gemello. Seleziona il pezzo vicino al buco con la texture giusta\n"
+            ImGui.SetTooltip(T("For holes without a twin. Select the piece next to the hole with the right texture\n(e.g. "
+                + "the sand beside it) and press here: it finds the open edges around it (orange), also those\nof "
+                + "the other pieces across the hole, and offers in green the triangles that close\nthe hole, "
+                + "with the texture of the piece's triangle closest to the hole, at the same size,\nmirrored "
+                + "cell by cell (never stretched). The vertices on the edges are the real ones.\nThen choose "
+                + "the pieces with the mouse as with the twin. \"search range\" = how far it looks\n(1x = at "
+                + "least 1000 units around the piece).",
+                "Per i buchi senza un gemello. Seleziona il pezzo vicino al buco con la texture giusta\n"
                 + "(es. la sabbia accanto) e premi qui: trova i bordi aperti attorno (arancio), anche quelli\n"
                 + "degli altri pezzi dall'altra parte del buco, e propone in verde i triangoli che chiudono\n"
                 + "il buco, con la texture del triangolo del pezzo più vicino al buco, alla stessa grandezza,\n"
                 + "ripetuta specchiata cella per cella (mai stirata). I vertici sui bordi sono quelli veri.\n"
                 + "Poi scegli i pezzi col mouse come col gemello. \"quanto cercare attorno\" = fin dove cerca\n"
-                + "(1x = almeno 1000 unità attorno al pezzo).");
-        if (ImGui.Button("Specchia la metà che manca", new Vector2(-1, 0))) FindTwin(mirror: true);
+                + "(1x = almeno 1000 unità attorno al pezzo)."));
+        if (ImGui.Button(W("Mirror the missing half", "Specchia la metà che manca"), new Vector2(-1, 0))) FindTwin(mirror: true);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Per i modelli tagliati a metà (rocce, colonne). Seleziona il modello (anche un solo\n"
+            ImGui.SetTooltip(T("For models cut in half (rocks, columns). Select the model (even a single\ntriangle: it grows "
+                + "by itself over the same textures) and press here: it finds the cut (the open\nedges, orange), "
+                + "mirrors the model on that plane and offers the other half in green.\nThe vertices on the "
+                + "cut stay the real ones, so the two halves fit together.\nIf it takes too much or too little, "
+                + "select the whole piece yourself (L or box).",
+                "Per i modelli tagliati a metà (rocce, colonne). Seleziona il modello (anche un solo\n"
                 + "triangolo: si allarga da solo sulle stesse texture) e premi qui: trova il taglio (i bordi\n"
                 + "aperti, arancio), specchia il modello su quel piano e propone in verde l'altra metà.\n"
                 + "I vertici sul taglio restano quelli veri, quindi le due metà combaciano.\n"
-                + "Se prende troppo o troppo poco, seleziona tu il pezzo intero (L o rettangolo).");
+                + "Se prende troppo o troppo poco, seleziona tu il pezzo intero (L o rettangolo)."));
         var h = CurrentTwin();
         if (h == null) return;
         if (h.Fill)
         {
-            ImGui.TextWrapped($"{h.FillTitle}: {h.Add.Count} pezzi possibili, {h.FillNote}.");
+            ImGui.TextWrapped(T($"{h.FillTitle}: {h.Add.Count} possible pieces, {h.FillNote}.",
+                $"{h.FillTitle}: {h.Add.Count} pezzi possibili, {h.FillNote}."));
             if (_twin!.Hyps.Count > 1)
             {
                 if (ImGui.Button("<##fill")) TwinStep(-1);
                 ImGui.SameLine();
                 if (ImGui.Button(">##fill")) TwinStep(1);
                 ImGui.SameLine();
-                ImGui.TextUnformatted($"altro taglio ({_twin.Index + 1} di {_twin.Hyps.Count})");
+                ImGui.TextUnformatted(T($"other cut ({_twin.Index + 1} of {_twin.Hyps.Count})",
+                    $"altro taglio ({_twin.Index + 1} di {_twin.Hyps.Count})"));
             }
-            ImGui.TextWrapped("Clic su un pezzo verde = sceglilo / toglilo. Doppio clic o Alt = tutto il riempimento collegato. "
-                + "Rettangolo = scegli quelli dentro, Alt+rettangolo = togli. Luce dopo: \"Illuminazione dagli originali vicini\".");
+            ImGui.TextWrapped(T("Click a green piece = choose / unchoose it. Double-click or Alt = the whole linked fill. "
+                + "Box = choose those inside, Alt+box = remove. Light afterwards: \"Lighting from nearby originals\".",
+                "Clic su un pezzo verde = sceglilo / toglilo. Doppio clic o Alt = tutto il riempimento collegato. "
+                + "Rettangolo = scegli quelli dentro, Alt+rettangolo = togli. Luce dopo: \"Illuminazione dagli originali vicini\"."));
         }
         else
         {
-        ImGui.TextWrapped($"Gemello {_twin!.Index + 1} di {_twin.Hyps.Count}: {h.Votes}/{_twin.Sel.Count} uguali"
+        ImGui.TextWrapped(T($"Twin {_twin!.Index + 1} of {_twin.Hyps.Count}: {h.Votes}/{_twin.Sel.Count} match{(h.ToTwin.Mirror ? ", mirrored" : "")}. "
+            + $"Possible pieces: {h.Add.Count}{(h.Mine.Count > 0 ? $", {h.Mine.Count} of them already made by you (yellow)." : ".")}",
+            $"Gemello {_twin!.Index + 1} di {_twin.Hyps.Count}: {h.Votes}/{_twin.Sel.Count} uguali"
             + $"{(h.ToTwin.Mirror ? ", specchiato" : "")}. Pezzi possibili: {h.Add.Count}"
-            + (h.Mine.Count > 0 ? $", di cui {h.Mine.Count} già fatti da te (gialli)." : "."));
+            + (h.Mine.Count > 0 ? $", di cui {h.Mine.Count} già fatti da te (gialli)." : ".")));
         if (ImGui.Button("<##twin")) TwinStep(-1);
         ImGui.SameLine();
         if (ImGui.Button(">##twin")) TwinStep(1);
         ImGui.SameLine();
-        if (ImGui.Button("Vai al gemello")) FrameTwin();
+        if (ImGui.Button(W("Go to the twin", "Vai al gemello"))) FrameTwin();
         ImGui.SameLine();
-        if (ImGui.Button("Torna al pezzo")) FrameSelection();
-        ImGui.TextWrapped("Clic su un pezzo verde = sceglilo / toglilo (il quadrato intero). Doppio clic o Alt = tutto il pezzo "
-            + "con quella texture. Rettangolo = scegli quelli dentro, Alt+rettangolo = togli. Si possono cliccare solo i pezzi verdi.");
+        if (ImGui.Button(W("Back to the piece", "Torna al pezzo"))) FrameSelection();
+        ImGui.TextWrapped(T("Click a green piece = choose / unchoose it (the whole square). Double-click or Alt = the "
+            + "whole piece with that texture. Box = choose those inside, Alt+box = remove. Only the green "
+            + "pieces can be clicked.",
+            "Clic su un pezzo verde = sceglilo / toglilo (il quadrato intero). Doppio clic o Alt = tutto il pezzo "
+            + "con quella texture. Rettangolo = scegli quelli dentro, Alt+rettangolo = togli. Si possono cliccare solo i pezzi verdi."));
         }
-        if (ImGui.SmallButton("scegli tutti##twin")) TwinChooseAll(true);
+        if (ImGui.SmallButton(W("choose all##twin", "scegli tutti##twin"))) TwinChooseAll(true);
         ImGui.SameLine();
-        if (ImGui.SmallButton("nessuno##twin")) TwinChooseAll(false);
+        if (ImGui.SmallButton(W("none##twin", "nessuno##twin"))) TwinChooseAll(false);
         ImGui.BeginDisabled(_twin.Chosen.Count == 0);
-        if (ImGui.Button($"Aggiungi i {_twin.Chosen.Count} scelti (Invio)", new Vector2(-1, 0))) ApplyTwin();
+        if (ImGui.Button(W($"Add the {_twin.Chosen.Count} chosen (Enter)",
+            $"Aggiungi i {_twin.Chosen.Count} scelti (Invio)"), new Vector2(-1, 0))) ApplyTwin();
         ImGui.EndDisabled();
-        if (ImGui.SmallButton("chiudi (Esc)##twin")) _twin = null;
+        if (ImGui.SmallButton(W("close (Esc)##twin", "chiudi (Esc)##twin"))) _twin = null;
     }
 
     /// <summary>Preview: the twin outlined in light blue, the pieces it could add in pale

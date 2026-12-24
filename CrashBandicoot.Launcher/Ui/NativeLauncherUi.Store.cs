@@ -600,6 +600,12 @@ public sealed partial class NativeLauncherUi
                     });
                     bxa += 152;
                     }
+                    if (StoreUi.OpenableTools().Contains(e.Id))
+                    {
+                        Button openTool = null!;
+                        openTool = AddButton("Open", primary: true, bxa, 140, () => _ui.OpenTool(openTool, e.Id));
+                        bxa += 152;
+                    }
                     AddButton("Uninstall", primary: false, bxa, 140, () =>
                     {
                         _mode = Mode.ConfirmRemove;

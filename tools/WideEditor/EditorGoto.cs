@@ -33,6 +33,14 @@ sealed partial class Editor
             using (var d = JsonDocument.Parse(File.ReadAllText(file)))
             {
                 var r = d.RootElement;
+                // Written by a second editor instead of opening (App.ShowOpenEditor).
+                if (!r.TryGetProperty("cam", out _))
+                {
+                    d.Dispose();
+                    File.Delete(file);
+                    ToFront();
+                    return;
+                }
                 var cam = r.GetProperty("cam");
                 slot = new SaveSlot(file, "F12", r.GetProperty("level").GetInt32(),
                     new Vector3(cam[0].GetSingle(), cam[1].GetSingle(), cam[2].GetSingle()),
@@ -52,14 +60,15 @@ sealed partial class Editor
         if (_screen == Screen.Edit && L != null && L.Id == slot.Level)
         {
             ApplySlot(slot);
-            Say("Camera presa dal gioco (F12).");
+            Say(T("Camera taken from the game (F12).", "Camera presa dal gioco (F12)."));
             return;
         }
         if (_screen == Screen.Loading) return;
         var level = _levels.FirstOrDefault(l => l.Id == slot.Level);
         if (level.Name == null || _disc == null)
         {
-            Say($"Il gioco è nel livello {slot.Level}: non si può aprire qui.");
+            Say(T($"The game is in level {slot.Level}: it cannot be opened here.",
+                $"Il gioco è nel livello {slot.Level}: non si può aprire qui."));
             return;
         }
         if (_dirty) Save();
@@ -68,7 +77,11 @@ sealed partial class Editor
 
     void ToFront()
     {
-        if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win) return;
+        if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win)
+        {
+            _window.Focus();
+            return;
+        }
         if (IsIconic(win.Hwnd)) ShowWindow(win.Hwnd, 9);
         SetForegroundWindow(win.Hwnd);
     }
