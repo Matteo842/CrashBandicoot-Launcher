@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using RecompOne.Runtime.Cdrom;
 using RecompOne.Runtime.Modding;
+using RecompOne.Runtime.Modding.Store;
 
 namespace CrashBandicoot.ModTools;
 
@@ -44,7 +45,7 @@ static class Program
               CrashBandicoot.ModTools add-texture --mod <id> --id <catalog-id> --from-capture <png|dir> [--out <modsDir>]
 
             Mod store (see docs/MOD_STORE_AUTHORS.md):
-              CrashBandicoot.ModTools pack --mod <mod-folder> [--out <file.zip>]
+              CrashBandicoot.ModTools pack --mod <mod-folder> [--out <file.zip or folder>] [--version 1.0.0]
               CrashBandicoot.ModTools index-entry --zip <file.zip> --url <https release asset URL>
                   [--description <text>] [--category <gameplay|textures|audio|qol|tools>]
                   [--homepage <url>] [--icon <url>] [--min-launcher 3.0] [--changelog <text>]
@@ -83,39 +84,16 @@ static class Program
     static int CmdScaffold(CliArgs cli)
     {
         string id = cli.Require("id").Trim();
-        if (id.Contains('/') || id.Contains('\\') || id.Contains(".."))
-            return Fail("Mod id must be a single folder name (no path separators).");
-
         string name = cli.Get("name") is { Length: > 0 } n && n != "true" ? n : id;
-        string modsOut = ResolveModsOut(cli);
-        string modDir = ModJson.ModDir(modsOut, id);
-
-        if (Directory.Exists(modDir) && File.Exists(ModJson.ModJsonPath(modsOut, id)))
-            return Fail($"Mod already exists: {modDir}");
-
-        Directory.CreateDirectory(Path.Combine(modDir, "textures"));
-        Directory.CreateDirectory(Path.Combine(modDir, "disc"));
-        Directory.CreateDirectory(Path.Combine(modDir, "audio"));
-
-        var info = new ModInfo
+        var r = ModScaffold.Create(ResolveModsOut(cli), new ScaffoldRequest(id, name, "", ModTemplate.AssetPack)
         {
-            Id = id,
-            Name = name,
-            Version = "1.0.0",
-            Author = "",
-            Dependencies = [],
-            Assets = new ModAssets
-            {
-                Textures = [],
-                Audio = [],
-                Disc = [],
-            },
-        };
-        ModJson.Save(modsOut, info);
+            AllowFolderWithoutManifest = true,
+        });
+        if (!r.Ok) return Fail(r.Error!);
 
-        Console.WriteLine($"Created asset pack: {modDir}");
+        Console.WriteLine($"Created asset pack: {r.Folder}");
         Console.WriteLine("  mod.json  textures/  disc/  audio/");
-        ModJson.PrintAssetsSnippet(info);
+        ModJson.PrintAssetsSnippet(r.Info!);
         return 0;
     }
 

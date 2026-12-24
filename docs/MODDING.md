@@ -4,6 +4,15 @@ Mods are C# packages under a `mods/` folder next to the exe. At game start the r
 
 Sample mods live in [`examples/mods/`](../examples/mods/) (`auto-spin`, `disc-overlay-stub`, `vram-transfer-stub`, `spu-dma-stub`, `catalog-stub`, `texture-replace-stub`, `asset-pack-stub`). Release builds copy them into `mods/`; `AppPaths.EnsureCreated` also seeds from `examples/mods/` when present, without overwriting existing folders.
 
+## Start a mod
+
+In the launcher (Windows, Linux, macOS) open **MODS → Create**, type a name and press **Create**. It makes `mods/<id>/` with a valid `mod.json`:
+
+- **Code mod (C#)**: plus a small commented C# file that compiles as it is;
+- **Textures**: plus `textures-hd/` (declared in `assets.hdTextures`) and `textures/`.
+
+The mod shows up in **Installed**, turned off. The same page packs a finished mod into the zip for the store: see [MOD_STORE_AUTHORS.md](MOD_STORE_AUTHORS.md). For scripts there is a [command line](#export--scaffold-tools-cli).
+
 ## Layout
 
 ```
@@ -425,7 +434,7 @@ Use those PNGs with the ModTools CLI (`add-texture --from-capture`). Captures ar
 
 ### Export / scaffold tools (CLI)
 
-Project: [`tools/CrashBandicoot.ModTools`](../tools/CrashBandicoot.ModTools/). Operates on the user’s disc / captures only; never ships retail assets.
+To start or pack a mod, use the launcher's **MODS → Create** page; these commands are the alternative for scripts, and the only way to export from the disc. Project: [`tools/CrashBandicoot.ModTools`](../tools/CrashBandicoot.ModTools/), not part of the releases. Operates on the user’s disc / captures only; never ships retail assets.
 
 ```bash
 dotnet run --project tools/CrashBandicoot.ModTools -- scaffold --id my-pack [--name "My Pack"] [--out ./mods]
@@ -437,6 +446,7 @@ dotnet run --project tools/CrashBandicoot.ModTools -- add-texture --mod my-pack 
 | Command | Effect |
 |---------|--------|
 | `scaffold` | Creates `mods/<id>/` with declared `assets` (`textures`/`audio`/`disc` empty arrays) + empty folders. Asset-only (no C#). |
+| `pack` | Same packer as the launcher: makes the store zip. See [MOD_STORE_AUTHORS.md](MOD_STORE_AUTHORS.md). |
 | `export-disc` | Reads an ISO path from the user’s `.cue` (real bin, no overlay) into `disc/<ISO-path>` and merges `assets.disc`. `--cue` optional if `settings.json` `CdPath` is findable. |
 | `add-texture` | Copies a PNG to `textures/<id>.png` and merges `assets.textures`. `--from-capture` accepts a file or a directory with exactly one PNG. |
 

@@ -14,7 +14,7 @@ namespace CrashBandicoot.ModTools;
 /// <c>selftest-store</c>: runs the store client against a local HttpListener in a temp
 /// app root. Synthetic zips only, no game data, no internet.
 /// </summary>
-static class StoreSelfTest
+static partial class StoreSelfTest
 {
     sealed class Server : IDisposable
     {
@@ -408,6 +408,8 @@ static class StoreSelfTest
         Check(s.IndexGets == gets + 1, "saved list older than 15 minutes is checked again");
 
         await ValidatorTests(s);
+
+        CreatorTests(root, mods);
 
         Console.WriteLine("uninstall");
         var u = ModStore.Uninstall("lib-core");
