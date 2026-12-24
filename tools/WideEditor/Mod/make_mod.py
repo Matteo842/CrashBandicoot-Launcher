@@ -23,7 +23,7 @@ def main() -> None:
         shutil.rmtree(out)
     out.mkdir(parents=True)
     files = [f for f in sorted(EDITOR.glob("*.cs")) if f.name != "Program.cs"]
-    files += [MOD / "ModEntry.cs", MOD / "mod.json"]
+    files += [MOD / "ModEntry.cs", MOD / "mod.json", MOD / "README.md"]
     for f in files:
         shutil.copyfile(f, out / f.name)
     print(f"{len(files)} files -> {out}")
