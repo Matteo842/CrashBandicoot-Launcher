@@ -148,6 +148,41 @@ public static class StoreUi
         _ => "Manual",
     };
 
+    // ---- Mods with a window of their own (IModTool) ----
+
+    /// <summary>Installed mods that can be opened now: they have a tool and are turned on (saved).</summary>
+    public static HashSet<string> OpenableTools() => OperatingSystem.IsAndroid() ? []
+        : ModLoader.DiscoverInfos().Where(m => m.Tool && IsEnabled(m.Id)).Select(m => m.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How long the Open button stays off: the first time the tool is compiled, about ten seconds.</summary>
+    public const int ToolStartMs = 8000;
+
+    public const string ToolFailedTitle = "The tool did not open";
+    public const string ToolFailedHelp =
+        "Check in Mods, Store that the mod is up to date. If it is, tell its author what the log file says.";
+
+    /// <summary>Opens the mod's tool. <paramref name="failed"/> gets a message (through
+    /// <paramref name="onUi"/>) when it does not start or ends with an error.</summary>
+    public static void OpenTool(string id, Action<Action> onUi, Action<string> failed)
+    {
+        var process = ModLoader.StartTool(id);
+        string message = $"{id} stopped with an error. Details are in the file logs/{Path.GetFileName(ModLoader.ToolLogPath)} of the game folder.";
+        if (process == null)
+        {
+            failed(message);
+            return;
+        }
+        _ = Task.Run(async () =>
+        {
+            using (process)
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+                if (process.ExitCode != 0) onUi(() => failed(message));
+            }
+        });
+    }
+
     // ---- Last store list (update badges on the Installed tab) ----
 
     static volatile IReadOnlyList<StoreItem>? _last;

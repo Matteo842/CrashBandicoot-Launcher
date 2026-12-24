@@ -32,7 +32,7 @@ Come Photoshop: in alto il menu (File, Modifica, Selezione, Vista, Aiuto) e la b
 strumento attivo); a sinistra la striscia degli strumenti a icone e sotto il pennello (clic =
 contagocce); a destra i pannelli Strumento, Vista, Camera, Selezione. Passa il mouse su
 un'icona per il nome e la spiegazione. Le icone vengono dal font di Windows `segmdl2.ttf`;
-senza quel font i pulsanti mostrano il testo.
+senza quel font l'editor usa i suoi disegni (`IconArt.cs`).
 
 ## Lingua
 
@@ -43,15 +43,16 @@ etichette dei pulsanti e degli altri controlli (`Lang.cs`). `dotnet run --projec
 tools/WideEditor.TextCheck` trova i testi che mancano in una lingua. I file salvati non
 dipendono dalla lingua.
 
-## Come mod (prototipo)
+## Come mod
 
 `python tools/WideEditor/Mod/make_mod.py <cartella>` raccoglie gli stessi sorgenti come mod
 `matteo842.wide-editor`. Il launcher lo compila come ogni mod di codice e apre l'editor in un secondo
 processo del suo stesso programma (`IModTool`): nello zip c'è solo codice sorgente. Con il mod acceso
-si tiene premuto F12 in un livello per aprire l'editor a quella camera; senza il gioco:
-`CrashBandicoot.exe --mod-tool matteo842.wide-editor`. Il mod non usa il repository: il disco viene
+si preme **Open** nel launcher (Mods > Installed), oppure si tiene premuto F12 in un livello per aprire
+l'editor a quella camera. Il mod non usa il repository: il disco viene
 dalle impostazioni del launcher e le modifiche finiscono in `WideEdits/` accanto al gioco, partendo da
-quelle già dentro il gioco. Per tornare a quelle si cancella il file del livello.
+quelle già dentro il gioco. File > "Torna alle modifiche incluse nel gioco", poi Salva, toglie il file
+del livello. Solo disco americano (NTSC-U).
 
 ## Comandi
 

@@ -12,7 +12,7 @@ public sealed class ModEntry : IMod, IModTool
     const string Id = "matteo842.wide-editor";
 
     /// <summary>In the game: holding F12 opens the editor at the camera on screen.</summary>
-    public void OnLoad() => FramePacing.WideEditorStarter = camera => ModLoader.StartTool(Id, "--goto", camera);
+    public void OnLoad() => FramePacing.WideEditorStarter = camera => ModLoader.StartTool(Id, "--goto", camera)?.Dispose();
 
     public void OnUnload() => FramePacing.WideEditorStarter = null;
 

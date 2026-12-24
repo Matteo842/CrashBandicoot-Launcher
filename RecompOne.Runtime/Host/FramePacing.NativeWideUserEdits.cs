@@ -138,12 +138,19 @@ public static partial class FramePacing
         if (now >= _nativeWideEditorCheck)
         {
             _nativeWideEditorCheck = now + 1000;
-            try { _nativeWideEditorOpen = File.Exists(Path.Combine(dir, "editor_open")); }
+            try { _nativeWideEditorOpen = NativeWideEditorIsOpen(dir); }
             catch (IOException) { _nativeWideEditorOpen = false; }
         }
         if (!_nativeWideEditorOpen || now < _nativeWideEditorWrite) return;
         _nativeWideEditorWrite = now + 100;
         NativeWideWriteCamera(m, Path.Combine(dir, "camera.json"));
+    }
+
+    /// <summary>An open editor writes its marker again every two seconds; an old one was left by a crash.</summary>
+    static bool NativeWideEditorIsOpen(string dir)
+    {
+        string marker = Path.Combine(dir, "editor_open");
+        return File.Exists(marker) && DateTime.UtcNow - File.GetLastWriteTimeUtc(marker) < TimeSpan.FromSeconds(10);
     }
 
     static void NativeWideWriteCamera(IMemory m, string file)
@@ -181,7 +188,7 @@ public static partial class FramePacing
         if (Runtime.Mem is not { } m) return;
         string dir = Path.Combine(AppPaths.Root, "WideEdits");
         string request = Path.Combine(dir, "editor_goto.json");
-        bool open = File.Exists(Path.Combine(dir, "editor_open"));
+        bool open = NativeWideEditorIsOpen(dir);
         string? exe = open || WideEditorStarter != null ? null : NativeWideEditorExe();
         if (!open && exe == null && WideEditorStarter == null)
         {

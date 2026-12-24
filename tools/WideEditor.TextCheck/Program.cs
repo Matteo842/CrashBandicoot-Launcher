@@ -37,6 +37,11 @@ Check(Found("Say(T($\"{a} levels\", $\"{b} livelli\"));") == 1, "different value
 Check(Found("ImGui.Button(T(\"Save\", \"Salva\"));") == 1, "a widget id that depends on the language is found");
 Check(Found("ImGui.Button(W(\"Save\", \"Salva\"));") == 0, "a good label passes");
 
+// ---- Icons without the Windows font ----
+
+var noArt = typeof(Icon).GetFields().Where(f => f.IsLiteral && !IconArt.Has((string)f.GetRawConstantValue()!)).Select(f => f.Name).ToList();
+Check(noArt.Count == 0, $"every icon has its own drawing {string.Join(", ", noArt)}");
+
 // ---- Widget ids ----
 
 Lang.Use(Lang.English);

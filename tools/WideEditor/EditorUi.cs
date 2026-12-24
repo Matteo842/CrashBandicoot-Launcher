@@ -178,6 +178,8 @@ sealed partial class Editor
         {
             if (ImGui.MenuItem(W("Change level...", "Cambia livello..."))) AskLeave();
             if (ImGui.MenuItem(W("Save", "Salva"), "Ctrl+S")) Save();
+            if (Env.Repo == null && ImGui.MenuItem(W("Back to the changes built into the game",
+                "Torna alle modifiche incluse nel gioco"))) BackToBuiltIn();
             ImGui.EndMenu();
         }
         if (ImGui.BeginMenu(W("Edit", "Modifica")))

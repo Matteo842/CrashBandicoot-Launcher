@@ -1,8 +1,9 @@
 {
   "id": "matteo842.wide-editor",
   "name": "16:9 Editor",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "author": "Matteo842",
   "category": "tools",
+  "tool": true,
   "dependencies": []
 }

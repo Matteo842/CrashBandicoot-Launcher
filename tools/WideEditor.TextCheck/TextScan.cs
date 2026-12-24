@@ -21,7 +21,7 @@ static class TextScan
         "GetProperty", "TryGetProperty", "WriteNumber", "WriteString", "WriteBoolean", "WriteStartArray",
         "GetMethod", "GetNestedType", "GetField", "Set", "Get", "V", "F", "Combine", "ChangeExtension", "Equals",
         "GetManifestResourceStream", "ReadFileWithoutOverlay", "EnumerateFiles", "IndexOf", "GetUniformLocation",
-        "U", "FileOpen", "BeginChild", "ToString", "Invoke",
+        "U", "HasFile", "FileOpen", "BeginChild", "ToString", "Invoke",
     };
 
     // The first argument of these is a widget label: ImGui makes the id from it.
@@ -35,7 +35,7 @@ static class TextScan
     static readonly HashSet<string> IconWidgets = new(StringComparer.Ordinal)
         { "IconButton", "IconToggle", "IconTextButton", "PanelHeader" };
 
-    static readonly HashSet<string> IgnoredFiles = new(StringComparer.Ordinal) { "Lang.cs", "AutoRepairs.cs" };
+    static readonly HashSet<string> IgnoredFiles = new(StringComparer.Ordinal) { "Lang.cs", "AutoRepairs.cs", "IconArt.cs" };
 
     public static (int Pairs, List<string> Problems) Run(IEnumerable<(string Name, string Text)> files)
     {

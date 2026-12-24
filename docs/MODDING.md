@@ -54,6 +54,7 @@ mods/
 
 - **id** — unique, used by `ActiveMods` and the cache filename.
 - **category** — optional launcher group (`gameplay`, `assets`, `stub`, …). Samples shipped with the game use `stub` (collapsed by default in the Mods menu). If omitted, ids ending in `-stub` (or names containing “Stub”) count as stubs; everything else is **Installed**.
+- **tool** — `true` when the mod has an `IModTool` (see below); the launcher then shows an **Open** button.
 - **dependencies** — other mod ids that must load first (topo-sorted; missing deps skip the mod).
 - **assets** — optional declarative pack (see below).
 
@@ -139,6 +140,27 @@ public sealed class MyMod : IMod
     public void OnUnload() { /* reserved; unload orchestration is limited today */ }
 }
 ```
+
+## Mods with their own window (`IModTool`)
+
+For editors and other tools that should not run inside the game. The launcher's program is started a
+second time and only runs the tool: it has the main thread, its own OpenGL and ImGui contexts (the
+libraries of the launcher, such as Silk.NET and ImGui.NET, are there), and it cannot stop the game.
+
+```csharp
+public sealed class MyTool : IModTool
+{
+    // The process ends when this returns.
+    public void Run(string[] args) { /* open a window */ }
+}
+```
+
+- Put `"tool": true` in `mod.json`: **Mods → Installed** shows **Open** while the mod is turned on.
+- From code in the game: `ModLoader.StartTool("my-name.my-tool", args)`.
+- From a command line: `CrashBandicoot.exe --mod-tool <id>`. A mod that is turned off or withdrawn does not run.
+- Output, compile errors included, goes to `logs/mod-tool.txt`.
+- User files belong in a folder under `AppPaths.Root`: `AppContext.BaseDirectory` is a temporary folder in release builds.
+- Not available on Android: choose Windows, Linux and macOS in the submission form.
 
 ## Events (no function hook)
 

@@ -89,7 +89,9 @@ sealed partial class Editor : IDisposable
         // Interface size from the screen: 1080p = 1, 1440p = 1.33, 4K = 2.
         int screenHeight = window.Monitor?.VideoMode.Resolution?.Y ?? window.FramebufferSize.Y;
         _ui = Math.Clamp(screenHeight / 1080f, 1, 2.5f);
+        // Windows' font, else the one the launcher brings.
         string font = @"C:\Windows\Fonts\segoeui.ttf";
+        if (!File.Exists(font)) font = Path.Combine(AppContext.BaseDirectory, "Ui", "fonts", "Nunito-SemiBold.ttf");
         float ui = _ui;
         _imgui = new ImGuiController(_gl, window, new ImGuiInputContext(input),
             File.Exists(font) ? new ImGuiFontConfig(font, (int)MathF.Round(20 * ui)) : null, () => ConfigureImGui(ui));
@@ -140,7 +142,16 @@ sealed partial class Editor : IDisposable
                 && File.Exists(Path.ChangeExtension(path, ".cue")))
                 path = Path.ChangeExtension(path, ".cue");
             _disc = CueFs.Open(path);
-            _disc.ReadFileWithoutOverlay("SCUS_949.00");
+            if (!HasFile(_disc, "SCUS_949.00"))
+            {
+                _discError = HasFile(_disc, "SCES_003.44")
+                    ? T("This is the European disc. The editor works only with the American one (NTSC-U, SCUS-94900).",
+                        "Questo è il disco europeo. L'editor funziona solo con quello americano (NTSC-U, SCUS-94900).")
+                    : T("This is not the American Crash Bandicoot disc (NTSC-U, SCUS-94900).",
+                        "Questo non è il disco americano di Crash Bandicoot (NTSC-U, SCUS-94900).");
+                _disc.Dispose();
+                _disc = null;
+            }
         }
         catch (Exception e)
         {
@@ -148,6 +159,12 @@ sealed partial class Editor : IDisposable
             _disc?.Dispose();
             _disc = null;
         }
+    }
+
+    static bool HasFile(CueFs disc, string name)
+    {
+        try { return disc.ReadFileWithoutOverlay(name).Length > 0; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
     }
 
     void StartLoad(int id, string name, SaveSlot? slot = null)
@@ -181,6 +198,7 @@ sealed partial class Editor : IDisposable
         _retailBuf ??= new VertexBuffer(_gl);
         _autoBuf ??= new VertexBuffer(_gl);
         _userBuf ??= new VertexBuffer(_gl);
+        _loadWarning = null;
         _doc = LoadDoc(L);
         _undo.Clear();
         _redo.Clear();
@@ -218,13 +236,14 @@ sealed partial class Editor : IDisposable
         if (_pendingSlot is { } slot) ApplySlot(slot);
         _pendingSlot = null;
         _screen = Screen.Edit;
-        if (_auto.Error != null) Say(T($"Automatic repairs not computed: {_auto.Error}",
+        if (_loadWarning != null) Say(_loadWarning);
+        else if (_auto.Error != null) Say(T($"Automatic repairs not computed: {_auto.Error}",
             $"Riparazioni automatiche non calcolate: {_auto.Error}"));
         else Say(T($"{L.Name}: {L.Meshes.Count} meshes, {_auto.Tris.Count} automatic triangles, {_doc.Tris.Count} of yours.",
             $"{L.Name}: {L.Meshes.Count} mesh, {_auto.Tris.Count} triangoli automatici, {_doc.Tris.Count} tuoi."));
     }
 
-    static EditDoc LoadDoc(LevelData level)
+    EditDoc LoadDoc(LevelData level)
     {
         string? file = File.Exists(Env.EditsFile(level.Id)) ? Env.EditsFile(level.Id)
             : Env.LiveFiles(level.Id).FirstOrDefault(File.Exists);
@@ -235,14 +254,52 @@ sealed partial class Editor : IDisposable
         }
         catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or KeyNotFoundException)
         {
-            return new EditDoc();
+            // Saving would write over it: keep a copy.
+            if (file != null)
+                try { File.Copy(file, file + ".unreadable", overwrite: true); }
+                catch (Exception c) when (c is IOException or UnauthorizedAccessException) { }
+            _loadWarning = T($"{file} cannot be read: starting without your changes. A copy is in {file}.unreadable",
+                $"{file} non è leggibile: parto senza le tue modifiche. Una copia è in {file}.unreadable");
+            return BuiltInDoc(level);
         }
+    }
+    string? _loadWarning;
+
+    static EditDoc BuiltInDoc(LevelData level) =>
+        Env.BuiltInEdits(level.Id) is { } json ? EditDoc.FromJson(json, level) : new EditDoc();
+
+    /// <summary>Only where the game's own changes are the starting point (<see cref="Env.BuiltInEdits"/>).</summary>
+    void BackToBuiltIn()
+    {
+        if (L == null) return;
+        PushUndo();
+        _doc = BuiltInDoc(L);
+        _sel.Clear();
+        AfterDocSwap();
+        Say(T("These are the changes built into the game. Save to keep them, Ctrl+Z to go back to yours.",
+            "Queste sono le modifiche incluse nel gioco. Salva per tenerle, Ctrl+Z per tornare alle tue."));
+    }
+
+    /// <summary>No file of the user's own for a level that is as the game has it: the level then
+    /// also gets the fixes of later game versions.</summary>
+    bool RemoveOwnFile(string json)
+    {
+        if (Env.Repo != null || L == null) return false;
+        string builtIn = BuiltInDoc(L).ToJson(L);
+        if (json != builtIn) return false;
+        try { File.Delete(Env.EditsFile(L.Id)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        _dirty = false;
+        Say(T("Saved: this level uses the changes built into the game.",
+            "Salvato: questo livello usa le modifiche incluse nel gioco."));
+        return true;
     }
 
     void Save()
     {
         if (L == null) return;
         string json = _doc.ToJson(L);
+        if (RemoveOwnFile(json)) return;
         var written = new List<string>();
         foreach (var file in Env.LiveFiles(L.Id).Prepend(Env.EditsFile(L.Id)).Distinct())
         {
@@ -697,6 +754,7 @@ sealed partial class Editor : IDisposable
         {
             _prefsCheck = _time;
             SavePrefs();
+            SetEditorMarker(true);
         }
         _imgui.Update((float)dt);
         ImGui.GetIO().FontGlobalScale = _text;

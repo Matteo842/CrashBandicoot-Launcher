@@ -33,6 +33,14 @@ sealed partial class Editor
             using (var d = JsonDocument.Parse(File.ReadAllText(file)))
             {
                 var r = d.RootElement;
+                // Written by a second editor instead of opening (App.ShowOpenEditor).
+                if (!r.TryGetProperty("cam", out _))
+                {
+                    d.Dispose();
+                    File.Delete(file);
+                    ToFront();
+                    return;
+                }
                 var cam = r.GetProperty("cam");
                 slot = new SaveSlot(file, "F12", r.GetProperty("level").GetInt32(),
                     new Vector3(cam[0].GetSingle(), cam[1].GetSingle(), cam[2].GetSingle()),
@@ -69,7 +77,11 @@ sealed partial class Editor
 
     void ToFront()
     {
-        if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win) return;
+        if (!OperatingSystem.IsWindows() || _window.Native?.Win32 is not { } win)
+        {
+            _window.Focus();
+            return;
+        }
         if (IsIconic(win.Hwnd)) ShowWindow(win.Hwnd, 9);
         SetForegroundWindow(win.Hwnd);
     }

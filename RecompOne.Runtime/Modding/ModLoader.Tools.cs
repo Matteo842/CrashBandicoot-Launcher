@@ -11,23 +11,26 @@ public static partial class ModLoader
 
     public static bool IsToolRun(string[] args) => args.Length >= 2 && args[0] == ToolArgument;
 
-    /// <summary>Opens the <see cref="IModTool"/> of a mod in its own process.</summary>
-    public static bool StartTool(string modId, params string[] args)
+    /// <summary>Output of the last tool started, compile errors included.</summary>
+    public static string ToolLogPath => Path.Combine(AppPaths.LogsDir, "mod-tool.txt");
+
+    /// <summary>Opens the <see cref="IModTool"/> of a mod in its own process; null when it cannot start.
+    /// The process ends with a code other than 0 when the tool failed (see <see cref="ToolLogPath"/>).</summary>
+    public static Process? StartTool(string modId, params string[] args)
     {
-        if (OperatingSystem.IsAndroid() || Environment.ProcessPath is not { } program) return false;
+        if (OperatingSystem.IsAndroid() || Environment.ProcessPath is not { } program) return null;
         try
         {
             var start = new ProcessStartInfo(program) { WorkingDirectory = AppPaths.Root, UseShellExecute = false };
             start.ArgumentList.Add(ToolArgument);
             start.ArgumentList.Add(modId);
             foreach (var a in args) start.ArgumentList.Add(a);
-            using var process = Process.Start(start);
-            return process != null;
+            return Process.Start(start);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             Console.Error.WriteLine($"[Mods] {modId}: tool not started: {ex.Message}");
-            return false;
+            return null;
         }
     }
 
@@ -35,6 +38,13 @@ public static partial class ModLoader
     public static int RunTool(string[] args)
     {
         string id = args[1];
+        // A window program has no console: what it writes goes to a file.
+        using var log = OpenToolLog();
+        if (log != null)
+        {
+            Console.SetOut(log);
+            Console.SetError(log);
+        }
         try
         {
             ConfigManager.Load();
@@ -68,5 +78,17 @@ public static partial class ModLoader
             Console.Error.WriteLine($"[Mods] {id}: {ex}");
             return 1;
         }
+    }
+
+    static TextWriter? OpenToolLog()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.LogsDir);
+            // Not shared for writing: a second start leaves the log of the open tool alone.
+            var file = new FileStream(ToolLogPath, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete);
+            return TextWriter.Synchronized(new StreamWriter(file) { AutoFlush = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 }

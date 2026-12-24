@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CrashBandicoot.Launcher.Recomp;
 using RecompOne.Runtime;
 using RecompOne.Runtime.Config;
@@ -616,6 +617,7 @@ sealed partial class LauncherWindow
                     new Thickness(10, 12, 10, 0)));
             }
 
+            var tools = StoreUi.OpenableTools();
             foreach (var g in groups)
             {
                 var open = expanded[g.Key];
@@ -669,6 +671,13 @@ sealed partial class LauncherWindow
                         };
                         right.Children.Add(upd);
                         listNav.Add(upd);
+                    }
+                    if (tools.Contains(id))
+                    {
+                        var openTool = new ThemeButton("Open", primary: true, width: 96) { Height = 30, Margin = new Thickness(0, -4, 0, 0) };
+                        openTool.Click += (_, _) => OpenTool(openTool, id);
+                        right.Children.Add(openTool);
+                        listNav.Add(openTool);
                     }
                     right.Children.Add(Badge(blocked != null ? "WITHDRAWN" : StoreUi.SourceLabel(source).ToUpperInvariant(),
                         blocked != null ? Color.FromRgb(150, 40, 20) : source == ModSource.Store ? Color.FromRgb(40, 70, 90) : Color.FromRgb(52, 40, 30)));
@@ -879,13 +888,30 @@ sealed partial class LauncherWindow
     void ShowBlockedMods(string text)
     {
         if (_sheetHost.IsVisible) return; // the Mods page shows it too
+        ShowNotice(StoreUi.BlockedTitle, text, StoreUi.BlockedHelp);
+    }
+
+    /// <summary>Open button of a mod with its own window (IModTool). Off while the window comes up.</summary>
+    async void OpenTool(ThemeButton button, string id)
+    {
+        button.Caption = "Opening…";
+        button.IsEnabled = false;
+        StoreUi.OpenTool(id, a => Dispatcher.UIThread.Post(a),
+            text => ShowNotice(StoreUi.ToolFailedTitle, text, StoreUi.ToolFailedHelp));
+        await Task.Delay(StoreUi.ToolStartMs);
+        button.Caption = "Open";
+        button.IsEnabled = true;
+    }
+
+    void ShowNotice(string title, string text, string help)
+    {
         var body = new StackPanel
         {
-            Children = { Section("What happened", text), Section("What to do", StoreUi.BlockedHelp) },
+            Children = { Section("What happened", text), Section("What to do", help) },
         };
         var got = new ThemeButton("Got it", primary: true);
         got.Click += (_, _) => CloseSheet();
-        OpenSheet(SheetLayout(644, StoreUi.BlockedTitle, body, ButtonRow(got), scroll: true), [got]);
+        OpenSheet(SheetLayout(644, title, body, ButtonRow(got), scroll: true), [got]);
     }
 
     /// <summary>Persist ViewConfig (fullscreen, cheats, keys) without an ImGui layout, like LauncherHost.</summary>
