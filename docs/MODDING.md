@@ -161,6 +161,21 @@ Event.AddListener<VSyncEvent>(e => { /* after each waited vblank in LibEtc.VSync
 
 Other useful events: `DrawEnvEvent`, `DispEnvEvent`, `OverlayLoadedEvent`, `RuntimeReadyEvent`, `VramTransferEvent` (see below), `SpuDmaEvent` (see below).
 
+## Text on screen and saved files
+
+```csharp
+// Text on the game picture (Windows, Linux, macOS, Android). Same key = same line.
+ModHud.Show("your-name.my-mod.timer", "1:23.45", HudSpot.TopRight);
+ModHud.Show("your-name.my-mod.note", "NEW RECORD", HudSpot.Top, HudColor.Good, seconds: 3);
+ModHud.Hide("your-name.my-mod.timer");
+
+// Settings and records. Kept in mods/.data/<id>/, so an update of the mod does not delete them.
+string? json = ModData.Read("your-name.my-mod", "settings.json");
+ModData.Write("your-name.my-mod", "settings.json", json ?? "{}");
+```
+
+Both are in `RecompOne.Runtime.Modding` and need launcher 3.0. A line holds at most 48 characters.
+
 ## Asset catalogs
 
 Stable **ids** for levels / textures / sounds so mods can target assets by name instead of raw LBA / VRAM rect / SPU address. Reverse engineering fills the JSON once; modders consume ids. **No game textures or audio are shipped** — only metadata fingerprints.

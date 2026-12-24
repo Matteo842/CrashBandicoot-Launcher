@@ -1001,6 +1001,7 @@ internal static partial class HostWindow
         if (StartupNotice.NeedsAck) StartupNotice.Draw();
         BoxCounterOverlay.Draw();
         GemHintsOverlay.Draw();
+        ModHudOverlay.Draw();
         DevHudOverlay.Draw();
     }
 

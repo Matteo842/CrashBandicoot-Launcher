@@ -39,6 +39,8 @@ sealed class AndroidPlatformHost(
     string? _boxText;
     int _boxTone = -1;
     TextView? _gemHud;
+    TextView? _modTopHud, _modRightHud;
+    IReadOnlyList<RecompOne.Runtime.Modding.ModHud.Line> _modLines = [];
     RecompOne.Runtime.Host.GemHints.Card? _gemCard;
     string? _gemHtml;
 
@@ -51,6 +53,7 @@ sealed class AndroidPlatformHost(
     public void AttachHud(TextView? hud) => _hud = hud;
     public void AttachBoxHud(TextView? hud) => _boxHud = hud;
     public void AttachGemHud(TextView? hud) => _gemHud = hud;
+    public void AttachModHud(TextView? top, TextView? right) => (_modTopHud, _modRightHud) = (top, right);
     public void ShowNotice(string message) => SetStatus(message);
     public void PauseAudio()
     {
@@ -71,6 +74,7 @@ sealed class AndroidPlatformHost(
         TickHud();
         TickBoxHud();
         TickGemHud();
+        TickModHud();
 
         if (gpu == null || !gpu.DisplayEnabled || !backend.Ready)
             return;
@@ -354,6 +358,42 @@ sealed class AndroidPlatformHost(
             view.Visibility = Android.Views.ViewStates.Visible;
         });
     }
+
+    /// <summary>Text of mods (ModHud); the views are touched only when a line changes.</summary>
+    void TickModHud()
+    {
+        if (_modTopHud == null || _modRightHud == null) return;
+        var lines = RecompOne.Runtime.Modding.ModHud.Lines();
+        if (ReferenceEquals(lines, _modLines)) return;
+        _modLines = lines;
+        string top = ModHtml(lines, RecompOne.Runtime.Modding.HudSpot.Top);
+        string right = ModHtml(lines, RecompOne.Runtime.Modding.HudSpot.TopRight);
+        activity.RunOnUiThread(() =>
+        {
+            Set(_modTopHud, top);
+            Set(_modRightHud, right);
+        });
+
+        static void Set(TextView? view, string html)
+        {
+            if (view == null) return;
+            if (html.Length > 0)
+                view.TextFormatted = Android.Text.Html.FromHtml(html, Android.Text.FromHtmlOptions.ModeLegacy);
+            view.Visibility = html.Length > 0 ? Android.Views.ViewStates.Visible : Android.Views.ViewStates.Gone;
+        }
+    }
+
+    static string ModHtml(IReadOnlyList<RecompOne.Runtime.Modding.ModHud.Line> lines, RecompOne.Runtime.Modding.HudSpot spot) =>
+        string.Join("<br>", lines.Where(l => l.Spot == spot).Select(l =>
+        {
+            string color = l.Color switch
+            {
+                RecompOne.Runtime.Modding.HudColor.Good => "#96D7FF",
+                RecompOne.Runtime.Modding.HudColor.Muted => "#969084",
+                _ => "#FFB020",
+            };
+            return $"<font color=\"{color}\">{System.Net.WebUtility.HtmlEncode(l.Text)}</font>";
+        }));
 
     static string GemHtml(RecompOne.Runtime.Host.GemHints.Card card)
     {
