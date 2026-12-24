@@ -410,6 +410,7 @@ static partial class StoreSelfTest
         await ValidatorTests(s);
 
         CreatorTests(root, mods);
+        ModApiTests(mods);
 
         Console.WriteLine("uninstall");
         var u = ModStore.Uninstall("lib-core");

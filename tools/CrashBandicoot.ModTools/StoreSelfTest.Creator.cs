@@ -171,6 +171,43 @@ static partial class StoreSelfTest
         ConfigManager.Game.StoreEnabled = storeWasOn;
     }
 
+    static void ModApiTests(string mods)
+    {
+        Console.WriteLine("text on screen and saved files");
+        Check(ModHud.Lines().Count == 0, "nothing on screen at first");
+        ModHud.Show("t.a", "one");
+        var first = ModHud.Lines();
+        ModHud.Show("t.a", "one");
+        Check(first.Count == 1 && ReferenceEquals(first, ModHud.Lines()), "same text again changes nothing");
+        ModHud.Show("t.a", "two\nlines " + new string('x', 100), HudSpot.Top);
+        Check(ModHud.Lines() is [{ Text.Length: 48, Spot: HudSpot.Top } l] && !l.Text.Contains('\n'), "text replaced, one line, cut");
+        ModHud.Show("t.b", "short", seconds: 0.05);
+        Check(ModHud.Lines().Count == 2, "second line");
+        Thread.Sleep(120);
+        Check(ModHud.Lines() is [{ Key: "t.a" }], "timed line goes away");
+        ModHud.Hide("t.a");
+        Check(ModHud.Lines().Count == 0, "line hidden");
+
+        Check(ModData.Read("t.mod", "a.json") == null && ModData.Write("t.mod", "a.json", "{}") && ModData.Read("t.mod", "a.json") == "{}"
+              && File.Exists(Path.Combine(mods, ".data", "t.mod", "a.json")), "data file saved and read");
+        Check(ModLoader.DiscoverInfos(mods).All(m => m.Id != "t.mod"), "data folder is not a mod");
+        foreach (var (id, file) in new[] { ("t.mod", "../x"), ("t.mod", ""), ("../t", "a"), ("t.mod", ".a") })
+        {
+            bool refused = false;
+            try { ModData.Write(id, file, "x"); } catch (ArgumentException) { refused = true; }
+            Check(refused, $"path outside the data folder refused ('{id}', '{file}')");
+        }
+        var dll = ModCompiler.Compile("t.api", [("A.cs", """
+            using RecompOne.Runtime.Modding;
+            public sealed class A : IMod
+            {
+                public void OnLoad() { ModHud.Show("t.api", ModData.Read("t.api", "a.json") ?? "", HudSpot.Top, HudColor.Good, seconds: 2); }
+                public void OnUnload() { }
+            }
+            """)]);
+        Check(dll != null, "a mod can use both");
+    }
+
     /// <summary>Compile with the game's own mod compiler, then find the IMod like the loader does.</summary>
     static bool Starts(ScaffoldResult made, string id)
     {

@@ -39,6 +39,7 @@ public sealed class MainActivity : Activity
     TextView? _devHud;
     TextView? _boxHud;
     TextView? _gemHud;
+    TextView? _modTopHud, _modRightHud;
     DiscDocuments? _disc;
     TouchControllerView? _touchOverlay;
     bool _usingLocalDiscCopy;
@@ -108,6 +109,7 @@ public sealed class MainActivity : Activity
         _devHud = null;
         _boxHud = null;
         _gemHud = null;
+        _modTopHud = _modRightHud = null;
         _touchOverlay = null;
         _launcher = new LauncherScreen(this);
         _launcher.SelectDiscRequested += PickDiscFolder;
@@ -258,6 +260,24 @@ public sealed class MainActivity : Activity
             TopMargin = Dp(48),
             RightMargin = Dp(12),
         });
+
+        // Text of mods (ModHud): top centre, and top right beside the DEV button.
+        TextView ModHudView(float size, GravityFlags at, int right)
+        {
+            var view = new TextView(this) { TextSize = size, Visibility = ViewStates.Gone, Gravity = at };
+            try { view.SetTypeface(Android.Graphics.Typeface.CreateFromAsset(Assets, "Fonts/Bungee-Regular.ttf"), Android.Graphics.TypefaceStyle.Normal); }
+            catch { view.SetTypeface(Android.Graphics.Typeface.DefaultBold, Android.Graphics.TypefaceStyle.Normal); }
+            view.SetShadowLayer(Dp(3), 0, Dp(2), Color.Argb(230, 36, 18, 4));
+            root.AddView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | at)
+            {
+                TopMargin = Dp(10),
+                RightMargin = Dp(right),
+            });
+            return view;
+        }
+        _modTopHud = ModHudView(22, GravityFlags.CenterHorizontal, 0);
+        _modRightHud = ModHudView(16, GravityFlags.Right, 90);
 
         var devButton = new Button(this)
         {
@@ -830,6 +850,7 @@ public sealed class MainActivity : Activity
                 host.AttachHud(_devHud);
                 host.AttachBoxHud(_boxHud);
                 host.AttachGemHud(_gemHud);
+                host.AttachModHud(_modTopHud, _modRightHud);
                 _activeHost = host;
                 RecompOne.Runtime.Runtime.SetPlatformHost(host);
                 GameLoader.Run(gameDll, cuePath);
