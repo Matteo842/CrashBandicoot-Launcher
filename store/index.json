@@ -1,5 +1,33 @@
 {
   "schemaVersion": 1,
-  "mods": [],
+  "mods": [
+    {
+      "id": "matteo842.auto-spin",
+      "name": "Auto Spin",
+      "author": "Matteo842",
+      "description": "In levels, holding Cross (jump) also presses Square (spin). Menus and the map are not affected.",
+      "category": "gameplay",
+      "kind": "code",
+      "homepage": "https://github.com/Matteo842/CrashBandicoot-Mods",
+      "screenshots": [],
+      "noGameData": true,
+      "versions": [
+        {
+          "version": "1.3.0",
+          "minLauncher": "3.0",
+          "dependencies": [],
+          "changelog": "",
+          "downloads": [
+            {
+              "platforms": [],
+              "url": "https://github.com/Matteo842/CrashBandicoot-Mods/releases/download/matteo842.auto-spin-1.3.0/matteo842.auto-spin-1.3.0.zip",
+              "sha256": "28f896abdcd182c9e21c788be0f2d0198254118fac6208299f184eae3c7b795f",
+              "size": 935
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "blocked": []
 }
