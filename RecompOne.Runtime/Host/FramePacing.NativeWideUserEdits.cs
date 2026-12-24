@@ -39,7 +39,7 @@ public static partial class FramePacing
         long now = Environment.TickCount64;
         if (level == _nativeWideUserLevel && now < _nativeWideUserNextCheck) return;
         _nativeWideUserNextCheck = now + 500;
-        string path = Path.Combine(AppContext.BaseDirectory, "WideEdits", $"level_{level:D2}.json");
+        string path = Path.Combine(AppPaths.Root, "WideEdits", $"level_{level:D2}.json");
         DateTime stamp = default;
         try { if (File.Exists(path)) stamp = File.GetLastWriteTimeUtc(path); }
         catch (IOException) { }
@@ -134,7 +134,7 @@ public static partial class FramePacing
     static void NativeWideEditorCameraSync(IMemory m)
     {
         long now = Environment.TickCount64;
-        string dir = Path.Combine(AppContext.BaseDirectory, "WideEdits");
+        string dir = Path.Combine(AppPaths.Root, "WideEdits");
         if (now >= _nativeWideEditorCheck)
         {
             _nativeWideEditorCheck = now + 1000;
@@ -172,17 +172,18 @@ public static partial class FramePacing
     /// <summary>
     /// F12 held for 1.5 s (development only): opens the Wide Editor at the camera on screen. The
     /// camera goes to WideEdits/editor_goto.json; an open editor picks it up and comes
-    /// to the front, otherwise tools/WideEditor's build is started with it. Players
-    /// have no editor next to the game, so nothing happens for them.
+    /// to the front, otherwise the editor is started with it: the one of a mod
+    /// (<see cref="WideEditorStarter"/>), or tools/WideEditor's build. Players
+    /// without either have no editor, so nothing happens for them.
     /// </summary>
     public static void OpenWideEditor()
     {
         if (Runtime.Mem is not { } m) return;
-        string dir = Path.Combine(AppContext.BaseDirectory, "WideEdits");
+        string dir = Path.Combine(AppPaths.Root, "WideEdits");
         string request = Path.Combine(dir, "editor_goto.json");
         bool open = File.Exists(Path.Combine(dir, "editor_open"));
-        string? exe = open ? null : NativeWideEditorExe();
-        if (!open && exe == null)
+        string? exe = open || WideEditorStarter != null ? null : NativeWideEditorExe();
+        if (!open && exe == null && WideEditorStarter == null)
         {
             PaceLog("wide editor: tools/WideEditor build not found");
             return;
@@ -191,20 +192,25 @@ public static partial class FramePacing
         try
         {
             if (OperatingSystem.IsWindows()) AllowSetForegroundWindow(-1);
-            if (exe != null)
+            if (!open && WideEditorStarter != null)
+                WideEditorStarter(request);
+            else if (exe != null)
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
                 {
                     ArgumentList = { "--goto", request },
                     WorkingDirectory = Path.GetDirectoryName(exe)!,
                     UseShellExecute = false,
                 });
-            PaceLog($"wide editor: {(exe != null ? "started" : "jump")} level={m.ReadU32(Catalogs.Catalog.LevelIdAddr)}");
+            PaceLog($"wide editor: {(open ? "jump" : "started")} level={m.ReadU32(Catalogs.Catalog.LevelIdAddr)}");
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             PaceLog($"wide editor: {e.Message}");
         }
     }
+
+    /// <summary>Set by a mod that holds the editor: opens it at the camera in the given file.</summary>
+    public static Action<string>? WideEditorStarter { get; set; }
 
     static string? NativeWideEditorExe()
     {

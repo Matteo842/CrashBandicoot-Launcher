@@ -42,6 +42,16 @@ translation: `T("Save", "Salva")`, or `W(...)` for the labels of buttons and oth
 (`Lang.cs`). `dotnet run --project tools/WideEditor.TextCheck` finds texts missing in one
 language. Saved files do not depend on the language.
 
+## As a mod (prototype)
+
+`python tools/WideEditor/Mod/make_mod.py <folder>` collects the same sources as the mod
+`matteo842.wide-editor`. The launcher compiles it like any code mod and runs the editor in a second
+process of its own program (`IModTool`), so nothing but source code is in the zip. With the mod on,
+hold F12 in a level to open the editor at that camera; without the game:
+`CrashBandicoot.exe --mod-tool matteo842.wide-editor`. The mod does not use the repository: the disc
+comes from the launcher's settings and changes are saved in `WideEdits/` next to the game, starting
+from the ones built into the game. Delete a level's file there to go back to those.
+
 ## Controls
 
 - Right-drag: look around (W A S D Q E to fly, Shift fast).

@@ -43,6 +43,16 @@ etichette dei pulsanti e degli altri controlli (`Lang.cs`). `dotnet run --projec
 tools/WideEditor.TextCheck` trova i testi che mancano in una lingua. I file salvati non
 dipendono dalla lingua.
 
+## Come mod (prototipo)
+
+`python tools/WideEditor/Mod/make_mod.py <cartella>` raccoglie gli stessi sorgenti come mod
+`matteo842.wide-editor`. Il launcher lo compila come ogni mod di codice e apre l'editor in un secondo
+processo del suo stesso programma (`IModTool`): nello zip c'è solo codice sorgente. Con il mod acceso
+si tiene premuto F12 in un livello per aprire l'editor a quella camera; senza il gioco:
+`CrashBandicoot.exe --mod-tool matteo842.wide-editor`. Il mod non usa il repository: il disco viene
+dalle impostazioni del launcher e le modifiche finiscono in `WideEdits/` accanto al gioco, partendo da
+quelle già dentro il gioco. Per tornare a quelle si cancella il file del livello.
+
 ## Comandi
 
 - Tasto destro trascinato: guarda intorno (W A S D Q E per volare, Shift veloce).
