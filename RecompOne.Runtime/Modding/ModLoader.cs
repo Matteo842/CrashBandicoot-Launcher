@@ -95,6 +95,13 @@ public static class ModLoader
             return;
         }
 
+        // Store mods that were withdrawn never load, also as a dependency (saved list, works offline).
+        candidates.RemoveAll(c =>
+        {
+            if (Store.ModStore.BlockedReason(c.Info) is not { } why) return false;
+            Console.WriteLine($"[Mods] {c.Info.Id}: withdrawn from the mod store, not loading: {why}");
+            return true;
+        });
         candidates = FilterActive(candidates);
         if (candidates.Count == 0)
         {

@@ -123,10 +123,29 @@ public sealed class MainActivity : Activity
         SetContentView(WrapInSystemBarInsets(_launcher));
         ApplyGameDisplayMode();
 
+        if (!_blockedChecked)
+        {
+            _blockedChecked = true;
+            RecompOne.Runtime.Modding.StoreFront.StoreUi.CheckBlockedAtStart(RunOnUiThread, ShowBlockedMods);
+        }
+
         if (_disc != null)
             ShowDiscReady();
         else if (_usingLocalDiscCopy)
             TryUseLocalDiscCopy();
+    }
+
+    static bool _blockedChecked;
+
+    /// <summary>3.0: a store mod that was on has been withdrawn; tell the player once.</summary>
+    void ShowBlockedMods(string text)
+    {
+        if (IsFinishing || IsDestroyed) return;
+        var d = new AlertDialog.Builder(this);
+        d.SetTitle(RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedTitle);
+        d.SetMessage(text + "\n\n" + RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedHelp);
+        d.SetPositiveButton("OK", (_, _) => { });
+        d.Show();
     }
 
     void ShowGameUi()

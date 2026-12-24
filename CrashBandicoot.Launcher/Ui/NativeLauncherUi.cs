@@ -253,6 +253,9 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
             Emit(new { type = "ready" });
             _stage.Focus();
         });
+        // 3.0: switch off store mods that were withdrawn since the last start.
+        RecompOne.Runtime.Modding.StoreFront.StoreUi.CheckBlockedAtStart(
+            a => { if (!IsDisposed && IsHandleCreated) BeginInvoke(a); }, ShowBlockedMods);
         return Task.CompletedTask;
     }
 
@@ -2505,14 +2508,16 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         check.AutoSize = false;
         check.Location = new Point(16, 10);
         check.Size = new Size(Math.Max(120, width - 32 - 230), 28);
-        check.Checked = enabled;
+        var blocked = RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedReason(mod.Id);
+        check.Checked = enabled && blocked == null;
+        check.Enabled = blocked == null;
         _modChecks[mod.Id] = check;
         row.Controls.Add(check);
 
         // 3.0: where the mod came from, plus an Update button when the store has a newer version.
         var source = RecompOne.Runtime.Modding.StoreFront.StoreUi.SourceOf(mod.Id, mod.Author);
-        var tag = new BadgeLabel(RecompOne.Runtime.Modding.StoreFront.StoreUi.SourceLabel(source).ToUpperInvariant(),
-            source == RecompOne.Runtime.Modding.StoreFront.ModSource.Store ? Color.FromArgb(40, 70, 90) : Color.FromArgb(52, 40, 30),
+        var tag = new BadgeLabel(blocked != null ? "WITHDRAWN" : RecompOne.Runtime.Modding.StoreFront.StoreUi.SourceLabel(source).ToUpperInvariant(),
+            blocked != null ? Color.FromArgb(150, 40, 20) : source == RecompOne.Runtime.Modding.StoreFront.ModSource.Store ? Color.FromArgb(40, 70, 90) : Color.FromArgb(52, 40, 30),
             Color.FromArgb(220, NativeTheme.Sand));
         row.Controls.Add(tag);
         tag.Location = new Point(width - 14 - tag.PreferredWidth, 12);
@@ -2528,7 +2533,8 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
 
         row.Controls.Add(new Label
         {
-            Text = mod.Id,
+            Text = blocked != null ? $"{mod.Id}  ·  {blocked}" : mod.Id,
+            UseMnemonic = false,
             ForeColor = Color.FromArgb(130, NativeTheme.Sand),
             Font = NativeTheme.MakeNunito(12),
             Location = new Point(50, 38),
@@ -2696,6 +2702,25 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         }
         var got = MakePrimaryBtn("Got it");
         got.Location = new Point(36, Math.Max(285, y));
+        got.Click += (_, _) => CloseSheet();
+        card.Controls.Add(got);
+        card.Height = Math.Max(card.Height, got.Bottom + 40);
+        OpenSheet(card);
+    }
+
+    void ShowBlockedMods(string text)
+    {
+        Emit(new { type = "getState" });
+        if (_sheetHost.Visible) return; // the Mods page shows it too
+        var card = MakeCard(560, 340);
+        card.Controls.Add(MakeTitle(RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedTitle));
+        var why = Section("What happened", text, new Point(36, 110), 540);
+        card.Controls.Add(why);
+        var what = Section("What to do", RecompOne.Runtime.Modding.StoreFront.StoreUi.BlockedHelp,
+            new Point(36, why.Bottom + 17), 540);
+        card.Controls.Add(what);
+        var got = MakePrimaryBtn("Got it");
+        got.Location = new Point(36, Math.Max(285, what.Bottom + 16));
         got.Click += (_, _) => CloseSheet();
         card.Controls.Add(got);
         card.Height = Math.Max(card.Height, got.Bottom + 40);

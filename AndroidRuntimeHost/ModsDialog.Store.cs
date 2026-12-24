@@ -236,7 +236,8 @@ static partial class ModsDialog
             var running = _job is { Done: false } j && j.Id == e.Id;
             if (running) row.AddView(Badge("DOWNLOADING", Color.Rgb(150, 90, 10)), BadgeMargin());
             else if (StoreUi.StateLabel(item) is { Length: > 0 } st)
-                row.AddView(Badge(st.ToUpperInvariant(), StateColor(item.State)), BadgeMargin());
+                row.AddView(Badge(st.ToUpperInvariant(),
+                    item.BlockedReason != null ? Color.Rgb(150, 40, 20) : StateColor(item.State)), BadgeMargin());
 
             row.Click += (_, _) =>
             {
@@ -300,11 +301,14 @@ static partial class ModsDialog
             var badges = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
             if (StoreUi.RunsCode(e)) badges.AddView(Badge("RUNS CODE", Color.Rgb(150, 40, 20)), BadgeMargin(left: 0, right: 6));
             if (StoreUi.StateLabel(item) is { Length: > 0 } st)
-                badges.AddView(Badge(st.ToUpperInvariant(), StateColor(item.State)), BadgeMargin(left: 0, right: 6));
+                badges.AddView(Badge(st.ToUpperInvariant(),
+                    item.BlockedReason != null ? Color.Rgb(150, 40, 20) : StateColor(item.State)), BadgeMargin(left: 0, right: 6));
             if (badges.ChildCount > 0) body.AddView(badges, Margin(bottom: 6));
 
+            if (StoreUi.BlockedNote(item) is { } blockedNote)
+                body.AddView(Text(blockedNote, 12, Color.Rgb(255, 176, 32), _bodyBold), Margin(bottom: 6));
             body.AddView(Text(e.Description, 12, Sand, _bodyFont), Margin(bottom: 6));
-            var info = $"Platforms: {StoreUi.PlatformsLabel(e)}   Needs launcher {e.MinLauncher}+";
+            var info = StoreUi.NeedsLabel(e);
             if (e.Dependencies.Length > 0) info += $"\nAlso installs: {string.Join(", ", e.Dependencies)}";
             if (item.InstalledVersion is { Length: > 0 } iv && iv != e.Version) info += $"\nInstalled: v{iv}";
             body.AddView(Text(info, 10.5f, Muted, _bodyFont), Margin(bottom: 4));
@@ -351,7 +355,7 @@ static partial class ModsDialog
                 if (item.State is InstallState.Installed or InstallState.UpdateAvailable)
                 {
                     var on = StoreUi.IsEnabled(e.Id);
-                    if (_offerEnableId != e.Id)
+                    if (_offerEnableId != e.Id && item.BlockedReason == null)
                         buttons.Add((Btn(on ? "DISABLE" : "ENABLE", item.State == InstallState.Installed, () =>
                         {
                             SetModEnabled(e.Id, !on);

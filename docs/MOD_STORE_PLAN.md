@@ -115,8 +115,24 @@ public static class ModStore
 }
 ```
 
+**Withdrawn mods** (index `blocked`, see `store/README.md`):
+
+```csharp
+// StoreItem:  + string? BlockedReason { get; init; }     // installed copy withdrawn: no Enable, show the reason
+public static class ModStore
+{
+    public static string? BlockedReason(string? id);              // saved list, offline, store-installed mods only
+    public static Task RefreshBlockedAsync(CancellationToken ct); // launcher start; no request without a receipt
+    public static IReadOnlyList<(string Id, string Name, string Reason)> DisableBlocked(); // out of ActiveMods
+}
+```
+
+`ModLoader.LoadAll` drops withdrawn mods itself, so the UI is not what enforces it. Each launcher
+calls `StoreUi.CheckBlockedAtStart` once.
+
 Behaviour notes for the UI:
-- `ListAsync(false)` uses memory, then `mods/.store/cache/index.json`, then network;
+- `ListAsync(false)` uses memory, then `mods/.store/cache/index.json`, then network. A list
+  older than 15 minutes is checked again (conditional GET);
   `ListAsync(true)` does a conditional GET (ETag) and falls back to the cache with `Warning`.
 - `InstallAsync` on an installed mod returns `Value=true` (with `Warning` if it was added by hand).
   `UpdateAsync` returns `Value=false` + `Warning` when already up to date.

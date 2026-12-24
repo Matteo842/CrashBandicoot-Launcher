@@ -278,11 +278,13 @@ sealed partial class LauncherWindow
             var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 10) };
             if (StoreUi.RunsCode(e)) badges.Children.Add(Badge("RUNS CODE", Color.FromRgb(150, 40, 20)));
             if (StoreUi.StateLabel(item) is { Length: > 0 } st)
-                badges.Children.Add(Badge(st.ToUpperInvariant(), StateColor(item.State)));
+                badges.Children.Add(Badge(st.ToUpperInvariant(),
+                    item.BlockedReason != null ? Color.FromRgb(150, 40, 20) : StateColor(item.State)));
             if (badges.Children.Count > 0) _body.Children.Add(badges);
 
+            if (StoreUi.BlockedNote(item) is { } blockedNote) _body.Children.Add(Colored(blockedNote, WumpaHot, 16));
             _body.Children.Add(Para(e.Description, 16, 240, bottom: 10));
-            var info = $"Platforms: {StoreUi.PlatformsLabel(e)}    Needs launcher {e.MinLauncher}+";
+            var info = StoreUi.NeedsLabel(e);
             if (e.Dependencies.Length > 0) info += $"\nAlso installs: {string.Join(", ", e.Dependencies)}";
             if (item.InstalledVersion is { Length: > 0 } iv && iv != e.Version) info += $"\nInstalled: v{iv}";
             _body.Children.Add(Para(info, 14, 170, bottom: 6));
@@ -346,7 +348,7 @@ sealed partial class LauncherWindow
                 if (item.State is InstallState.Installed or InstallState.UpdateAvailable)
                 {
                     var on = StoreUi.IsEnabled(e.Id);
-                    if (_offerEnableId != e.Id)
+                    if (_offerEnableId != e.Id && item.BlockedReason == null)
                         actions.Children.Add(Button(on ? "Disable" : "Enable", primary: item.State == InstallState.Installed, 140, () =>
                         {
                             StoreUi.SetEnabled(e.Id, !on);
@@ -606,6 +608,7 @@ sealed class StoreRow : ThemeControl, INavItem
         else if (StoreUi.StateLabel(Item) is { Length: > 0 } st)
             DrawBadge(st.ToUpperInvariant(), Item.State switch
             {
+                _ when Item.BlockedReason != null => Color.FromRgb(150, 40, 20),
                 InstallState.UpdateAvailable => Color.FromRgb(180, 100, 0),
                 InstallState.Incompatible => Color.FromRgb(70, 60, 60),
                 _ => Color.FromRgb(40, 90, 50),

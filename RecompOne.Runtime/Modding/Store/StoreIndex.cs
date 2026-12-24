@@ -11,6 +11,16 @@ public sealed class StoreIndexFile
 
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; set; }
     [JsonPropertyName("mods")] public List<StoreIndexMod> Mods { get; set; } = [];
+    /// <summary>Withdrawn mods: hidden from the list, and switched off where the store installed them.</summary>
+    [JsonPropertyName("blocked")] public List<StoreIndexBlock> Blocked { get; set; } = [];
+}
+
+/// <summary>One withdrawn mod. Without <see cref="Sha256"/> every version is withdrawn.</summary>
+public sealed class StoreIndexBlock
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("sha256")] public string[] Sha256 { get; set; } = [];
+    [JsonPropertyName("reason")] public string Reason { get; set; } = "";
 }
 
 public sealed class StoreIndexMod
@@ -111,7 +121,24 @@ public static partial class StoreIndex
             return new StoreIndexFile();
         }
         file.Mods ??= [];
+        file.Blocked = (file.Blocked ?? []).Where(b => b != null && IsValidId(b.Id)).ToList();
         return file;
+    }
+
+    /// <summary>Why this exact download is withdrawn, or null. <paramref name="sha256"/> null = the whole mod.</summary>
+    public static string? BlockReason(IEnumerable<StoreIndexBlock>? blocks, string id, string? sha256)
+    {
+        if (blocks == null) return null;
+        foreach (var b in blocks)
+        {
+            if (!string.Equals(b.Id, id, StringComparison.OrdinalIgnoreCase)) continue;
+            bool whole = b.Sha256 is not { Length: > 0 };
+            if (!whole && (sha256 == null
+                    || !b.Sha256.Any(s => string.Equals(s?.Trim(), sha256.Trim(), StringComparison.OrdinalIgnoreCase))))
+                continue;
+            return string.IsNullOrWhiteSpace(b.Reason) ? "Withdrawn from the mod store." : b.Reason.Trim();
+        }
+        return null;
     }
 
     /// <summary>
@@ -132,7 +159,8 @@ public static partial class StoreIndex
                 continue;
             }
             if (!seen.Add(mod.Id)) continue;
-            var r = ResolveMod(mod, launcherVersion, platform);
+            if (BlockReason(file.Blocked, mod.Id, null) != null) continue;
+            var r = ResolveMod(mod, file.Blocked, launcherVersion, platform);
             if (r != null) list.Add(r);
         }
         list.Sort((a, b) => string.Compare(a.Entry.Name, b.Entry.Name, StringComparison.OrdinalIgnoreCase));
@@ -158,11 +186,13 @@ public static partial class StoreIndex
         d.Platforms == null || d.Platforms.Length == 0
         || d.Platforms.Any(p => string.Equals(p?.Trim(), platform, StringComparison.OrdinalIgnoreCase));
 
-    static ResolvedMod? ResolveMod(StoreIndexMod mod, string? launcherVersion, string platform)
+    static ResolvedMod? ResolveMod(StoreIndexMod mod, List<StoreIndexBlock> blocked,
+        string? launcherVersion, string platform)
     {
         var versions = mod.Versions
             .Where(v => v != null && StoreVersion.IsValid(v.Version))
-            .Select(v => (v, downloads: (v.Downloads ?? []).Where(ValidDownload).ToList()))
+            .Select(v => (v, downloads: (v.Downloads ?? [])
+                .Where(d => ValidDownload(d) && BlockReason(blocked, mod.Id, d.Sha256) == null).ToList()))
             .Where(x => x.downloads.Count > 0)
             .OrderByDescending(x => x.v.Version, Comparer<string>.Create(StoreVersion.Compare))
             .ToList();

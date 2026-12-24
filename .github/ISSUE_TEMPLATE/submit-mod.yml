@@ -1,0 +1,77 @@
+name: Submit a mod
+description: Add your mod, or a new version of it, to the in-launcher mod store.
+title: "[Mod] "
+labels: ["mod-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your zip stays on **your own GitHub release**; the store only lists a link and a checksum.
+        How to make and pack a mod: [docs/MOD_STORE_AUTHORS.md](https://github.com/Matteo842/CrashBandicoot-Launcher/blob/main/docs/MOD_STORE_AUTHORS.md).
+        A bot checks this form in a few minutes and answers here. If something is wrong, edit the form and it checks again.
+        Name, author, version and dependencies are read from the `mod.json` in your zip.
+  # The labels below are read by tools/CrashBandicoot.ModTools/StoreValidator.cs (SubmitAsync)
+  # and by .github/workflows/store-submit.yml. Change them together.
+  - type: input
+    id: zip
+    attributes:
+      label: Zip download link
+      description: The .zip attached to your GitHub release, made with the `pack` command.
+      placeholder: https://github.com/you/my-mod/releases/download/v1.0.0/my-mod-1.0.0.zip
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options: [gameplay, textures, audio, qol, tools]
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Platforms
+      description: Where the mod works. Most mods work everywhere.
+      multiple: true
+      options: [All platforms, windows, linux, macos, android]
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: homepage
+    attributes:
+      label: Mod page
+      description: Optional https link. Left empty, the repository of the release is used.
+  - type: input
+    id: icon
+    attributes:
+      label: Icon
+      description: Optional https link to a small square image you made. No game art.
+  - type: input
+    id: minlauncher
+    attributes:
+      label: Oldest launcher version
+      value: "3.0"
+    validations:
+      required: true
+  - type: checkboxes
+    id: nogamedata
+    attributes:
+      label: No game data
+      options:
+        - label: >-
+            The zip holds only my own work. It has no disc files, no ripped or dumped textures, models,
+            sounds or music, and nothing edited from them.
+          required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: One or two sentences shown in the store (at most 500 characters).
+    validations:
+      required: true
+  - type: textarea
+    id: changelog
+    attributes:
+      label: What is new in this version
+      description: Optional, for updates (at most 2000 characters).

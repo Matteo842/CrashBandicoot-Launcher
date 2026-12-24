@@ -505,6 +505,7 @@ public sealed partial class NativeLauncherUi
                 Badge(st.ToUpperInvariant(),
                     item.State switch
                     {
+                        _ when item.BlockedReason != null => Color.FromArgb(150, 40, 20),
                         InstallState.Incompatible => Color.FromArgb(70, 60, 60),
                         InstallState.UpdateAvailable => Color.FromArgb(180, 100, 0),
                         _ => Color.FromArgb(40, 90, 50),
@@ -512,8 +513,10 @@ public sealed partial class NativeLauncherUi
                     NativeTheme.Sand);
             if (bx != x) y += 32;
 
+            if (StoreUi.BlockedNote(item) is { } blockedNote)
+                AddText(blockedNote, NativeTheme.MakeNunito(16, extraBold: true), NativeTheme.WumpaHot, 10);
             AddText(e.Description, NativeTheme.MakeNunito(16), NativeTheme.Sand, 10);
-            var info = $"Platforms: {StoreUi.PlatformsLabel(e)}    Needs launcher {e.MinLauncher}+";
+            var info = StoreUi.NeedsLabel(e);
             if (e.Dependencies.Length > 0) info += $"\nAlso installs: {string.Join(", ", e.Dependencies)}";
             if (item.InstalledVersion is { Length: > 0 } iv && iv != e.Version) info += $"\nInstalled: v{iv}";
             AddText(info, NativeTheme.MakeNunito(14), Color.FromArgb(170, NativeTheme.Sand), 6);
@@ -584,7 +587,7 @@ public sealed partial class NativeLauncherUi
                 {
                     var on = StoreUi.IsEnabled(e.Id);
                     // Right after install the "Enable now" offer below is the one switch.
-                    if (_offerEnableId != e.Id)
+                    if (_offerEnableId != e.Id && item.BlockedReason == null)
                     {
                     AddButton(on ? "Disable" : "Enable", primary: item.State == InstallState.Installed, bxa, 140, () =>
                     {
@@ -831,6 +834,7 @@ public sealed partial class NativeLauncherUi
             else if (StoreUi.StateLabel(Item) is { Length: > 0 } st)
                 Badge(st.ToUpperInvariant(), Item.State switch
                 {
+                    _ when Item.BlockedReason != null => Color.FromArgb(150, 40, 20),
                     InstallState.UpdateAvailable => Color.FromArgb(180, 100, 0),
                     InstallState.Incompatible => Color.FromArgb(70, 60, 60),
                     _ => Color.FromArgb(40, 90, 50),

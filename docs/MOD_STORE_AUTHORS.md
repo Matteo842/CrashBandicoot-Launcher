@@ -65,7 +65,23 @@ files, `bin/`, `obj/` and `.git/` are left out; game-data files stop the pack.
 Never replace the file of a published release: the checksum in the index would stop
 matching and the launcher would refuse the download. Publish a new version instead.
 
-## 4. Make the index entry
+## 4. Submit it
+
+Open the [Submit a mod](https://github.com/Matteo842/CrashBandicoot-Launcher/issues/new?template=submit-mod.yml)
+form, paste the download link and fill in the rest. A bot downloads the zip, checks it and
+answers in the issue within a few minutes. If it reports a problem, fix it and edit the form:
+the check runs again. When it passes, a maintainer looks at the mod and accepts it; it then
+appears in the store. The maintainer checks the entry and the no-game-data rule, not every
+line of code: users see a notice that store mods are third-party and that C# mods run code
+on their computer.
+
+For a new version, make a new release and use the same form again. The `id` must stay the
+same, the `version` must be new, and the release must be on the same GitHub account.
+Older versions stay listed for launchers that are too old for the new one.
+
+That is all. The rest of this page is for authors who prefer to write the entry by hand.
+
+## 5. By hand: make the index entry
 
 ```
 CrashBandicoot.ModTools index-entry --zip my-mod-1.0.0.zip ^
@@ -84,17 +100,23 @@ You can check the entry locally before submitting: put it in a copy of
 `settings.json`. The launcher then lists and installs from your copy. Set it back to
 `""` afterwards.
 
-## 5. Submit
-
-Open a pull request to this repository that edits only `store/index.json`:
+Then open a pull request to this repository that edits only `store/index.json`:
 
 - new mod: add the printed object to the `mods` array;
 - new version of your mod: add the object inside `versions` of the printed entry to
-  your mod's `versions` array (keep older versions; launchers that are too old for the
-  new one still get the old one).
+  your mod's `versions` array (keep the older versions).
 
-In the pull request, link the mod's source and say in one line what it does. The
-maintainer checks the entry and the no-game-data rule, not every line of code: users see
-a notice that store mods are third-party and that C# mods run code on their computer.
+In the pull request, link the mod's source and say in one line what it does. The same
+checks run on it. To run them yourself first:
+
+```
+CrashBandicoot.ModTools validate-index --index store/index.json
+```
+
+## If a mod is withdrawn
+
+A mod that breaks the rules or harms users is withdrawn: the store stops listing it and
+launchers turn it off where the store installed it. When only one version is bad, that
+version alone is withdrawn and users are offered the next one.
 
 The index format is described in [store/README.md](../store/README.md).

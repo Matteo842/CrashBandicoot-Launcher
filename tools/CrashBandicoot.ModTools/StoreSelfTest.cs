@@ -164,9 +164,11 @@ static class StoreSelfTest
         };
     }
 
-    static void PublishIndex(Server s, string etag, params object[] mods)
+    static void PublishIndex(Server s, string etag, params object[] mods) => PublishIndex(s, etag, [], mods);
+
+    static void PublishIndex(Server s, string etag, object[] blocked, object[] mods)
     {
-        s.Files["index.json"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { schemaVersion = 1, mods }));
+        s.Files["index.json"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { schemaVersion = 1, mods, blocked }));
         s.IndexETag = etag;
     }
 
@@ -351,6 +353,62 @@ static class StoreSelfTest
         r = await ModStore.UpdateAsync("hand-made", null, ct);
         Check(!r.Ok, "update refuses hand-added mod");
 
+        Console.WriteLine("withdrawn mods");
+        var blocksFile = Path.Combine(mods, ".store", "cache", "blocked.json");
+        Check(!File.Exists(blocksFile) && ModStore.BlockedReason("alpha") == null, "nothing withdrawn at first");
+        PublishIndex(s, "\"b1\"", [new { id = "alpha", reason = "test reason" }, new { id = "hand-made", reason = "x" }], baseMods);
+        await ModStore.RefreshBlockedAsync(ct);
+        Check(ModStore.BlockedReason("alpha") == "test reason", "alpha withdrawn after refresh");
+        Check(ModStore.BlockedReason("hand-made") == null, "hand-added mod is never withdrawn");
+        Check(File.Exists(blocksFile), "withdrawn list saved on disk");
+        var off = ModStore.DisableBlocked();
+        Check(off.Count == 1 && off[0].Id == "alpha" && off[0].Reason == "test reason"
+              && !(ConfigManager.Game.ActiveMods ?? []).Contains("alpha"), "alpha taken out of ActiveMods, reported once");
+        Check(ModStore.DisableBlocked().Count == 0, "second start reports nothing");
+        a = ModStore.SetActive("alpha", true);
+        Check(!a.Ok && !(ConfigManager.Game.ActiveMods ?? []).Contains("alpha"), "withdrawn mod cannot be enabled", a.Error);
+        list = await ModStore.ListAsync(refresh: false, ct);
+        var wi = list.Value?.FirstOrDefault(i => i.Entry.Id == "alpha");
+        Check(wi is { State: InstallState.Installed, ManagedByStore: true, BlockedReason: "test reason" },
+            "installed withdrawn mod stays listed with its reason");
+        Check(list.Value!.All(i => i.Entry.Id != "hand-made"), "withdrawn mod that the store did not install is not listed");
+
+        PublishIndex(s, "\"b2\"", baseMods);
+        await ModStore.RefreshBlockedAsync(ct);
+        Check(ModStore.BlockedReason("alpha") == null, "withdrawal lifted");
+
+        baseMods[0] = Entry(s,
+            new Pub("alpha", "1.1.0", ModZip("alpha", "1.1.0", extraName: "new.txt")),
+            new Pub("alpha", "1.2.0", ModZip("alpha", "1.2.0", extraName: "new.txt")));
+        var badSha = Convert.ToHexStringLower(SHA256.HashData(s.Files["alpha-1.1.0.zip"]));
+        var receiptSha = JsonDocument.Parse(File.ReadAllText(Path.Combine(mods, ".store", "alpha.json")))
+            .RootElement.GetProperty("sha256").GetString()!;
+        PublishIndex(s, "\"b3\"", [new { id = "alpha", sha256 = new[] { badSha, receiptSha }, reason = "bad build" }], baseMods);
+        list = await ModStore.ListAsync(refresh: true, ct);
+        wi = list.Value?.FirstOrDefault(i => i.Entry.Id == "alpha");
+        Check(wi is { State: InstallState.UpdateAvailable, BlockedReason: "bad build" } && wi.Entry.Version == "1.2.0",
+            "one withdrawn file: update to the good version offered");
+        r = await ModStore.UpdateAsync("alpha", null, ct);
+        Check(r.Ok && r.Value && ModStore.BlockedReason("alpha") == null, "after the update it is not withdrawn", r.Error);
+        PublishIndex(s, "\"b4\"", [new { id = "slow-mod", reason = "gone" }], baseMods);
+        await ModStore.ListAsync(refresh: true, ct);
+        r = await ModStore.InstallAsync("slow-mod", null, ct);
+        Check(!r.Ok && r.Error!.Contains("not in the mod store"), "withdrawn mod cannot be installed", r.Error);
+        PublishIndex(s, "\"b5\"", baseMods);
+
+        Console.WriteLine("stale list");
+        var metaPath = Path.Combine(mods, ".store", "cache", "index.meta.json");
+        await ModStore.ListAsync(refresh: true, ct);
+        ModStore.ForgetIndex();
+        var meta = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(metaPath))!;
+        meta["CheckedUtc"] = DateTime.UtcNow.AddHours(-1);
+        File.WriteAllText(metaPath, meta.ToJsonString());
+        gets = s.IndexGets;
+        await ModStore.ListAsync(refresh: false, ct);
+        Check(s.IndexGets == gets + 1, "saved list older than 15 minutes is checked again");
+
+        await ValidatorTests(s);
+
         Console.WriteLine("uninstall");
         var u = ModStore.Uninstall("lib-core");
         Check(!u.Ok && u.Error!.Contains("needed"), "uninstall refuses a dependency in use", u.Error);
@@ -397,6 +455,92 @@ static class StoreSelfTest
         Check(StoreVersion.Compare("1.10.0", "1.9") > 0, "1.10.0 > 1.9");
         Check(StoreVersion.Compare("1.0.0-beta", "1.0.0") < 0, "1.0.0-beta < 1.0.0");
         Check(StoreVersion.Compare("3.0", "3.0.0") == 0, "3.0 == 3.0.0");
+    }
+
+    static string IndexText(params object[] mods) => JsonSerializer.Serialize(new { schemaVersion = 1, mods });
+
+    static async Task ValidatorTests(Server s)
+    {
+        Console.WriteLine("index validator");
+        StoreValidator.AllowLoopback = true;
+
+        async Task Expect(string what, string json, string? baseJson, string? error, string? look = null)
+        {
+            var rep = new StoreValidator.Report();
+            await StoreValidator.CheckAsync(json, baseJson, offline: false, rep);
+            var text = rep.ToString();
+            bool ok = error == null ? rep.Ok : !rep.Ok && text.Contains(error, StringComparison.OrdinalIgnoreCase);
+            if (look != null) ok &= text.Contains(look, StringComparison.OrdinalIgnoreCase);
+            Check(ok, what, text);
+        }
+
+        object V(string id, string version, byte[]? zip = null, string[]? deps = null, string? sha = null, string? file = null) =>
+            Entry(s, new Pub(id, version, zip ?? ModZip(id, version, deps), Deps: deps, ShaOverride: sha, File: file));
+
+        var one = IndexText(V("val-a", "1.0.0"));
+        await Expect("good index passes", one, null, null);
+        await Expect("empty index passes", IndexText(), null, null);
+        await Expect("unknown field refused", one.Replace("\"kind\"", "\"knd\""), null, "knd");
+        await Expect("double id refused", IndexText(V("val-a", "1.0.0"), V("VAL-A", "1.0.0")), null, "listed twice");
+        await Expect("Windows device name refused", IndexText(V("con", "1.0.0")), null, "invalid id");
+        await Expect("shell text in version refused", IndexText(V("val-a", "1.0.0-$(id)", file: "v.zip")), null, "invalid version");
+        await Expect("wrong sha refused", IndexText(V("val-a", "1.0.0", sha: new string('1', 64))), null, "sha256");
+        await Expect("missing dependency refused", IndexText(V("val-a", "1.0.0", deps: ["ghost"])), null, "not in the store");
+        await Expect("dependency loop refused",
+            IndexText(V("val-a", "1.0.0", deps: ["val-b"]), V("val-b", "1.0.0", deps: ["val-a"])), null, "loop");
+        await Expect("dependencies must match mod.json",
+            IndexText(V("val-b", "1.0.0"), V("val-a", "1.0.0", zip: ModZip("val-a", "1.0.0", ["val-b"]))), null, "differ from mod.json");
+        await Expect("mod.json id must match", IndexText(V("val-a", "1.0.0", zip: ModZip("other", "1.0.0"))), null, "mod.json id");
+        await Expect("mod.json version must match", IndexText(V("val-a", "1.0.0", zip: ModZip("val-a", "2.0.0"))), null, "mod.json version");
+        await Expect("game data file name refused", IndexText(V("val-a", "1.0.0",
+            zip: Zip(z => { Add(z, "mod.json", ModJson("val-a", "1.0.0")); Add(z, "disc/x.txt", "x"); }))), null, "game data");
+        await Expect("renamed disc image refused", IndexText(V("val-a", "1.0.0",
+            zip: Zip(z => { Add(z, "mod.json", ModJson("val-a", "1.0.0")); Add(z, "art.png", "MComprHD"); }))), null, "CHD");
+        await Expect("network and process calls flagged", IndexText(V("val-a", "1.0.0",
+            zip: Zip(z => { Add(z, "mod.json", ModJson("val-a", "1.0.0")); Add(z, "A.cs", "//\nProcess.Start(\"x\");"); }))),
+            null, null, "A.cs:2 uses Process.Start");
+
+        await Expect("released version cannot change",
+            IndexText(V("val-a", "1.0.0", zip: ModZip("val-a", "1.0.0", extraName: "n.txt"), file: "val-a-new.zip")), one, "must not change");
+        var two = IndexText(Entry(s, new Pub("val-a", "1.0.0", ModZip("val-a", "1.0.0")), new Pub("val-a", "1.1.0", ModZip("val-a", "1.1.0"))));
+        s.Files.Remove("val-a-1.0.0.zip");
+        await Expect("new version passes, old file not downloaded again", two, two.Replace("1.1.0", "1.0.9"), null);
+        await Expect("removal is flagged", IndexText(), one, null, "removed from the store");
+        await Expect("other owner refused", one.Replace("http://localhost", "http://127.0.0.1"), one, "earlier versions are on");
+        await Expect("reason needed for a withdrawal", "{\"schemaVersion\":1,\"mods\":[],\"blocked\":[{\"id\":\"val-a\"}]}", null, "reason is missing");
+
+        Console.WriteLine("submission form");
+        s.Files["sub.zip"] = ModZip("val-new", "1.0.0");
+        string Form(string link, string box = "- [x] yes", string desc = "Nice \"mod\" `$(id)` @someone") =>
+            $"### Zip download link\n\n{link}\n\n### Category\n\nqol\n\n### Platforms\n\nAll platforms\n\n### Mod page\n\n_No response_\n\n"
+            + $"### Oldest launcher version\n\n3.0\n\n### No game data\n\n{box}\n\n### Description\n\n{desc}\n\n### What is new in this version\n\n_No response_\n";
+        async Task<(string? Json, string Title, StoreValidator.Report Rep)> Submit(string body, string index)
+        {
+            var rep = new StoreValidator.Report();
+            var (json, title) = await StoreValidator.SubmitAsync(body, "someone", index, rep);
+            return (json, title, rep);
+        }
+        var sub = await Submit(Form(s.Base + "sub.zip"), one);
+        Check(sub.Json != null && sub.Title == "Store: add val-new 1.0.0", "new mod becomes an entry", sub.Rep.ToString());
+        var parsed = StoreIndex.Parse(sub.Json ?? "{}", out _);
+        var added = parsed.Mods.FirstOrDefault(m => m.Id == "val-new");
+        Check(parsed.Mods.Count == 2 && added is { Category: "qol", Kind: "code", NoGameData: true, Homepage: null }
+              && added.Description.Contains("$(id)") && added.Versions[0].Downloads[0].Platforms.Length == 0, "entry fields");
+        var again = await Submit(Form(s.Base + "sub.zip"), sub.Json ?? one);
+        Check(again.Json == null && again.Rep.ToString().Contains("already in the store"), "same version twice refused");
+        s.Files["sub2.zip"] = ModZip("val-new", "1.1.0");
+        var upd = await Submit(Form(s.Base + "sub2.zip"), sub.Json ?? one);
+        Check(upd.Title == "Store: update val-new 1.1.0"
+              && StoreIndex.Parse(upd.Json ?? "{}", out _).Mods.First(m => m.Id == "val-new").Versions.Count == 2,
+            "new version added to the same entry", upd.Rep.ToString());
+        Check((await Submit(Form(s.Base + "sub.zip", box: "- [ ] yes"), one)).Json == null, "box not ticked refused");
+        StoreValidator.AllowLoopback = false;
+        Check((await Submit(Form(s.Base + "sub.zip"), one)).Json == null, "link that is not a GitHub release refused");
+        Check((await Submit(Form("https://github.com/a/b/raw/main/x.zip"), one)).Json == null, "GitHub link outside releases refused");
+        var clean = new StoreValidator.Report();
+        clean.Error("a```b~~~c\n\u202Ed");
+        Check(!clean.ToString().Contains('`') && !clean.ToString().Contains('~') && !clean.ToString().Contains('\u202E'),
+            "report text cannot leave its code block");
     }
 
     static async Task Rejected(string id, string expect)

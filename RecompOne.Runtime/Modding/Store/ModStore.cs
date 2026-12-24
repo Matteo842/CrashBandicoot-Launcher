@@ -20,11 +20,16 @@ public static class ModStore
 
     static readonly TimeSpan IndexTimeout = TimeSpan.FromSeconds(15);
     static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>A list older than this is checked again (one conditional GET) when the store opens.</summary>
+    static readonly TimeSpan IndexMaxAge = TimeSpan.FromMinutes(15);
 
     static readonly SemaphoreSlim _indexGate = new(1, 1);
     static readonly SemaphoreSlim _opGate = new(1, 1);
     static readonly object _configGate = new();
-    static (string Url, StoreIndexFile File, string? Warning)? _mem;
+    static (string Url, StoreIndexFile File, string? Warning, DateTime AtUtc)? _mem;
+    static readonly object _blockGate = new();
+    static Dictionary<string, List<StoreIndexBlock>>? _blocks; // by index URL, mirrors BlocksPath
+    static string? _blocksFrom;
     static string? _launcherVersion;
     static bool _launcherVersionSet;
 
@@ -83,6 +88,7 @@ public static class ModStore
     static string TmpDir => Path.Combine(StoreDir, "tmp");
     static string CachePath => Path.Combine(StoreDir, "cache", "index.json");
     static string CacheMetaPath => Path.Combine(StoreDir, "cache", "index.meta.json");
+    static string BlocksPath => Path.Combine(StoreDir, "cache", "blocked.json");
 
     // ------------------------------------------------------------------ public API
 
@@ -94,7 +100,12 @@ public static class ModStore
         {
             var resolved = StoreIndex.Resolve(file, LauncherVersion, Platform);
             var local = LocalMods();
-            IReadOnlyList<StoreItem> items = resolved.Select(r => ToItem(r, local)).ToList();
+            var items = resolved.Select(r => ToItem(r, local)).ToList();
+            // Installed mods that were withdrawn stay visible so the user can see why and uninstall them.
+            var listed = resolved.Select(r => r.Entry.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (id, have) in local)
+                if (have.Receipt != null && !listed.Contains(id) && BlockedReason(id) is { } why)
+                    items.Add(WithdrawnItem(have, why));
             return StoreResult<IReadOnlyList<StoreItem>>.Success(items, warning);
         }
         catch (Exception ex)
@@ -228,6 +239,7 @@ public static class ModStore
     public static StoreResult<bool> SetActive(string id, bool active)
     {
         if (string.IsNullOrWhiteSpace(id)) return StoreResult<bool>.Fail("empty mod id");
+        if (active && BlockedReason(id) is { } why) return StoreResult<bool>.Fail($"'{id}' was withdrawn: {why}");
         try
         {
             lock (_configGate)
@@ -248,7 +260,133 @@ public static class ModStore
     /// <summary>Drop the in-memory index so the next list re-reads cache or network.</summary>
     public static void ForgetIndex() => _mem = null;
 
+    // ------------------------------------------------------------------ withdrawn mods
+
+    /// <summary>
+    /// Why the installed copy of <paramref name="id"/> is withdrawn, or null. Only mods the
+    /// store installed (receipt) can be withdrawn, and only by the index they came from;
+    /// mods added by hand are never affected. Uses the saved list, so it works offline.
+    /// </summary>
+    public static string? BlockedReason(string? id)
+    {
+        if (!StoreIndex.IsValidId(id)) return null;
+        Dictionary<string, List<StoreIndexBlock>> all;
+        lock (_blockGate) all = LoadBlocks();
+        if (all.Count == 0 || !all.Values.Any(l => l.Any(b => string.Equals(b.Id, id, StringComparison.OrdinalIgnoreCase))))
+            return null;
+        var receipt = StoreReceipt.Load(StoreDir, id!);
+        if (receipt == null || !File.Exists(Path.Combine(ModsDir, id!, "mod.json"))) return null;
+        return all.TryGetValue(receipt.IndexUrl, out var blocks)
+            ? StoreIndex.BlockReason(blocks, receipt.Id, receipt.Sha256)
+            : null;
+    }
+
+    /// <summary>Same as <see cref="BlockedReason(string)"/>, for the copy at <paramref name="sourcePath"/> only.</summary>
+    internal static string? BlockedReason(ModInfo mod) =>
+        PathEquals(mod.SourcePath, Path.Combine(ModsDir, mod.Id)) ? BlockedReason(mod.Id) : null;
+
+    /// <summary>
+    /// Fetch the index once so the withdrawn list is current. Does nothing (no request) when the
+    /// store is off or never installed anything. Errors are ignored: the saved list still applies.
+    /// </summary>
+    public static async Task RefreshBlockedAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (!StoreEnabled || !HasReceipts()) return;
+            await LoadIndexAsync(refresh: true, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) { Console.WriteLine($"[Store] withdrawn list not refreshed: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// Take withdrawn mods out of ActiveMods and return the ones that were on (name + reason),
+    /// for a one-time message. The game refuses to load them in any case.
+    /// </summary>
+    public static IReadOnlyList<(string Id, string Name, string Reason)> DisableBlocked()
+    {
+        var hit = new List<(string, string, string)>();
+        try
+        {
+            foreach (var id in (ConfigManager.Game.ActiveMods ?? []).ToList())
+            {
+                if (BlockedReason(id) is not { } why) continue;
+                var name = ReadModJson(Path.Combine(ModsDir, id))?.Name;
+                hit.Add((id, string.IsNullOrWhiteSpace(name) ? id : name, why));
+                RemoveFromActive(id);
+                Console.WriteLine($"[Store] {id} was withdrawn and is now off: {why}");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"[Store] disabling withdrawn mods failed: {ex.Message}"); }
+        return hit;
+    }
+
+    static bool HasReceipts() =>
+        Directory.Exists(StoreDir) && Directory.EnumerateFiles(StoreDir, "*.json").Any();
+
+    /// <summary>Call with <see cref="_blockGate"/> held.</summary>
+    static Dictionary<string, List<StoreIndexBlock>> LoadBlocks()
+    {
+        var path = BlocksPath;
+        if (_blocks != null && _blocksFrom == path) return _blocks;
+        Dictionary<string, List<StoreIndexBlock>>? d = null;
+        try
+        {
+            if (File.Exists(path))
+                d = JsonSerializer.Deserialize<Dictionary<string, List<StoreIndexBlock>>>(File.ReadAllText(path));
+        }
+        catch (Exception ex) { Console.WriteLine($"[Store] withdrawn list unreadable: {ex.Message}"); }
+        _blocksFrom = path;
+        return _blocks = d ?? [];
+    }
+
+    static void SaveBlocks(string url, StoreIndexFile file)
+    {
+        lock (_blockGate)
+        {
+            var all = LoadBlocks();
+            var old = all.GetValueOrDefault(url);
+            if (file.Blocked.Count == 0 && old == null) return;
+            if (old != null && JsonSerializer.Serialize(old) == JsonSerializer.Serialize(file.Blocked)) return;
+            var next = new Dictionary<string, List<StoreIndexBlock>>(all);
+            if (file.Blocked.Count == 0) next.Remove(url);
+            else next[url] = file.Blocked;
+            _blocks = next;
+            try { WriteAtomic(BlocksPath, JsonSerializer.Serialize(next)); }
+            catch (Exception ex) { Console.WriteLine($"[Store] withdrawn list write failed: {ex.Message}"); }
+        }
+    }
+
+    static StoreItem WithdrawnItem(LocalMod have, string why)
+    {
+        var info = have.Info;
+        var r = have.Receipt!;
+        bool code = false;
+        long bytes = 0;
+        try
+        {
+            foreach (var f in new DirectoryInfo(Path.Combine(ModsDir, r.Id)).EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                bytes += f.Length;
+                code |= f.Extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch { /* details only */ }
+        var entry = new StoreEntry(r.Id, string.IsNullOrWhiteSpace(info?.Name) ? r.Id : info!.Name,
+            info?.Author ?? "", r.Version, "This mod is no longer in the store.",
+            string.IsNullOrWhiteSpace(info?.Category) ? "gameplay" : info!.Category.Trim().ToLowerInvariant(),
+            code ? "code" : "assets", [], "", r.Source, r.Sha256, bytes, null, null, [], []);
+        return new StoreItem(entry, InstallState.Installed, r.Version) { ManagedByStore = true, BlockedReason = why };
+    }
+
     // ------------------------------------------------------------------ index
+
+    /// <summary>Remember a list that was just read, and its withdrawn mods.</summary>
+    static void SetMem(string url, StoreIndexFile file, string? warning)
+    {
+        _mem = (url, file, warning, DateTime.UtcNow);
+        SaveBlocks(url, file);
+    }
 
     static async Task<(StoreIndexFile? File, string? Error, string? Warning)> LoadIndexAsync(bool refresh, CancellationToken ct)
     {
@@ -258,7 +396,7 @@ public static class ModStore
         try
         {
             var url = IndexUrl;
-            if (!refresh && _mem is { } m && m.Url == url) return (m.File, null, m.Warning);
+            if (!refresh && _mem is { } m && m.Url == url && Fresh(m.AtUtc)) return (m.File, null, m.Warning);
 
             if (TryLocalPath(url, out var localPath))
             {
@@ -269,7 +407,7 @@ public static class ModStore
                     if (fi.Length > StoreIndex.MaxIndexBytes) return (null, "store index file is too large", null);
                     var f = StoreIndex.Parse(await File.ReadAllTextAsync(localPath, ct).ConfigureAwait(false), out var perr);
                     if (perr != null) return (null, perr, null);
-                    _mem = (url, f, null);
+                    SetMem(url, f, null);
                     return (f, null, null);
                 }
                 catch (OperationCanceledException) { return (null, "Cancelled.", null); }
@@ -281,12 +419,12 @@ public static class ModStore
 
             var meta = ReadMeta();
             bool cacheUsable = meta != null && meta.Url == url && File.Exists(CachePath);
-            if (!refresh && cacheUsable)
+            if (!refresh && cacheUsable && Fresh(meta!.CheckedUtc))
             {
                 var cached = ParseCache(out var cerr);
                 if (cached != null)
                 {
-                    _mem = (url, cached, null);
+                    SetMem(url, cached, null);
                     return (cached, null, null);
                 }
                 Console.WriteLine($"[Store] cached index unreadable: {cerr}");
@@ -314,7 +452,7 @@ public static class ModStore
                     {
                         meta!.CheckedUtc = DateTime.UtcNow;
                         WriteMeta(meta);
-                        _mem = (url, cached, null);
+                        SetMem(url, cached, null);
                         return (cached, null, null);
                     }
                     netError = $"cached index unreadable: {cerr}";
@@ -343,7 +481,7 @@ public static class ModStore
                                 SavedUtc = DateTime.UtcNow,
                                 CheckedUtc = DateTime.UtcNow,
                             });
-                            _mem = (url, f, null);
+                            SetMem(url, f, null);
                             return (f, null, null);
                         }
                         // A newer schema is not "offline": tell the user to update.
@@ -369,7 +507,7 @@ public static class ModStore
                 {
                     var when = meta.SavedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
                     var warn = $"Could not reach the mod store ({netError}). Showing the list saved on {when}.";
-                    _mem = (url, cached, warn);
+                    SetMem(url, cached, warn);
                     return (cached, null, warn);
                 }
             }
@@ -377,6 +515,9 @@ public static class ModStore
         }
         finally { _indexGate.Release(); }
     }
+
+    /// <summary>False also for times in the future (clock changed).</summary>
+    static bool Fresh(DateTime utc) => (DateTime.UtcNow - utc).Duration() < IndexMaxAge;
 
     static async Task<(Dictionary<string, ResolvedMod>? ById, string? Error)> ResolvedIndexAsync(string id, CancellationToken ct)
     {
@@ -504,7 +645,7 @@ public static class ModStore
             {
                 bool newer = r.Compatible && StoreVersion.Compare(r.Entry.Version, have.Receipt.Version) > 0;
                 return new StoreItem(r.Entry, newer ? InstallState.UpdateAvailable : InstallState.Installed,
-                    have.Receipt.Version) { ManagedByStore = true };
+                    have.Receipt.Version) { ManagedByStore = true, BlockedReason = BlockedReason(r.Entry.Id) };
             }
             return new StoreItem(r.Entry, InstallState.Installed, have.Info?.Version);
         }

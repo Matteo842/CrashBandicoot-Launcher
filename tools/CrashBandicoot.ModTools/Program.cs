@@ -19,6 +19,8 @@ static class Program
                 "add-texture" => CmdAddTexture(cli),
                 "pack" => StoreCommands.Pack(cli),
                 "index-entry" => StoreCommands.IndexEntry(cli),
+                "validate-index" => StoreValidator.ValidateIndex(cli),
+                "submit-entry" => StoreValidator.SubmitEntry(cli),
                 "selftest-store" => StoreSelfTest.Run(cli),
                 _ => Fail($"Unknown command '{cli.Command}'. Run without args for help."),
             };
@@ -47,6 +49,9 @@ static class Program
                   [--description <text>] [--category <gameplay|textures|audio|qol|tools>]
                   [--homepage <url>] [--icon <url>] [--min-launcher 3.0] [--changelog <text>]
                   [--platforms windows,linux,macos,android] [--author <name>]
+              CrashBandicoot.ModTools validate-index --index <index.json> [--base <old index.json>] [--offline] [--report <file>]
+              CrashBandicoot.ModTools submit-entry --body <issue text file> --index <index.json> --out <new index.json>
+                  [--issue-author <login>] [--title <file>] [--report <file>]   (used by the store workflow)
               CrashBandicoot.ModTools selftest-store [--keep]
 
             Defaults:

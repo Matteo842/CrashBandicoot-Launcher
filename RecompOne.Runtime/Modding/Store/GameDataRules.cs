@@ -28,6 +28,22 @@ public static class GameDataRules
         return null;
     }
 
+    /// <summary>
+    /// Game data under another name, from the first bytes of a file (2 KiB is enough).
+    /// Used when an entry is reviewed; null when nothing is recognised, which proves nothing.
+    /// </summary>
+    public static string? CheckContent(ReadOnlySpan<byte> head, long fileSize)
+    {
+        if (head.StartsWith("MComprHD"u8)) return "is a CHD disc image";
+        if (head.StartsWith("PS-X EXE"u8)) return "is a PlayStation executable";
+        ReadOnlySpan<byte> sync = [0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0];
+        if (head.StartsWith(sync)) return "is a raw disc image";
+        if (fileSize > 0 && fileSize % 65536 == 0 && head.Length > 1 && head[0] == 0x34 && head[1] == 0x12)
+            return "looks like a level (NSF) file";
+        if (head.StartsWith("pBAV"u8) || head.StartsWith("pQES"u8)) return "is a PlayStation sound bank or sequence";
+        return null;
+    }
+
     /// <summary>Same as <see cref="Check"/> for a folder entry (name without a file).</summary>
     public static string? CheckFolder(string relativeFolder)
     {

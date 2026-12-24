@@ -1,0 +1,58 @@
+name: Store index check
+
+# Checks every pull request that edits the mod store list. The checker is built from the
+# base branch, never from the pull request; the pull request only supplies index.json.
+# Zips are downloaded and read as data: mod code is not compiled or run.
+on:
+  pull_request:
+    paths: ['store/index.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-validate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Check store/index.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - name: Checker from the base branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Pull request merged into the base branch
+        uses: actions/checkout@v7
+        with:
+          path: pr
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the checker
+        run: dotnet build base/tools/CrashBandicoot.ModTools -c Release -v q -o "$RUNNER_TEMP/modtools"
+
+      - name: Check
+        run: |
+          git -C pr show HEAD:store/index.json > "$RUNNER_TEMP/new.json"
+          git -C pr show HEAD^1:store/index.json > "$RUNNER_TEMP/old.json"
+          code=0
+          dotnet "$RUNNER_TEMP/modtools/CrashBandicoot.ModTools.dll" validate-index \
+            --index "$RUNNER_TEMP/new.json" --base "$RUNNER_TEMP/old.json" \
+            --report "$RUNNER_TEMP/report.txt" || code=$?
+          if [ -f "$RUNNER_TEMP/report.txt" ]; then
+            { echo '~~~text'; cat "$RUNNER_TEMP/report.txt"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $code

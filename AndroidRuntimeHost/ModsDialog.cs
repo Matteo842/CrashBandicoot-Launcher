@@ -282,11 +282,14 @@ static partial class ModsDialog
             var top = new LinearLayout(_activity) { Orientation = Orientation.Horizontal };
             top.SetGravity(GravityFlags.CenterVertical);
 
+            var blocked = StoreUi.BlockedReason(mod.Id);
+            if (blocked != null) _enabled[mod.Id] = false;
             var toggle = new Switch(_activity)
             {
                 Text = string.IsNullOrWhiteSpace(mod.Version) ? mod.Name : $"{mod.Name}  v{mod.Version}",
                 TextSize = 13,
-                Checked = enabled,
+                Checked = enabled && blocked == null,
+                Enabled = blocked == null,
             };
             toggle.SetTypeface(_bodyBold, TypefaceStyle.Normal);
             toggle.SetTextColor(Sand);
@@ -329,9 +332,9 @@ static partial class ModsDialog
                 top.AddView(upd, new LinearLayout.LayoutParams(Dp(70), Dp(32)) { LeftMargin = Dp(6) });
             }
             var source = StoreUi.SourceOf(mod.Id, mod.Author);
-            var tag = Text(StoreUi.SourceLabel(source).ToUpperInvariant(), 9, Sand, _bodyBold);
+            var tag = Text(blocked != null ? "WITHDRAWN" : StoreUi.SourceLabel(source).ToUpperInvariant(), 9, Sand, _bodyBold);
             tag.SetPadding(Dp(6), Dp(2), Dp(6), Dp(2));
-            tag.Background = RoundedBackground(source == ModSource.Store ? Color.Rgb(40, 70, 90) : Color.Rgb(52, 40, 30),
+            tag.Background = RoundedBackground(blocked != null ? Color.Rgb(150, 40, 20) : source == ModSource.Store ? Color.Rgb(40, 70, 90) : Color.Rgb(52, 40, 30),
                 Color.Transparent, 0, Dp(2));
             top.AddView(tag, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
             {
@@ -340,6 +343,7 @@ static partial class ModsDialog
 
             row.AddView(top);
             var meta = string.IsNullOrWhiteSpace(mod.Author) ? mod.Id : $"{mod.Id}  ·  {mod.Author}";
+            if (blocked != null) meta += $"\n{StoreUi.BlockedNote(blocked)}";
             row.AddView(Text(meta, 10, Muted, _bodyFont), Margin(top: 2));
             return row;
         }

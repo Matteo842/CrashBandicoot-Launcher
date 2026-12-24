@@ -638,10 +638,12 @@ sealed partial class LauncherWindow
                     var label = string.IsNullOrWhiteSpace(mod.Version) ? mod.Name : $"{mod.Name}  v{mod.Version}";
                     if (!string.IsNullOrWhiteSpace(mod.Author))
                         label += $"  —  {mod.Author}";
-                    var check = new ThemeCheck(label) { Checked = enabled[mod.Id] };
+                    var blocked = StoreUi.BlockedReason(mod.Id);
+                    if (blocked != null) enabled[mod.Id] = false;
+                    var check = new ThemeCheck(label) { Checked = enabled[mod.Id], IsEnabled = blocked == null };
                     var id = mod.Id;
                     check.CheckedChanged += (_, _) => enabled[id] = check.Checked;
-                    listNav.Add(check);
+                    if (blocked == null) listNav.Add(check);
 
                     // 3.0: where the mod came from, plus Update when the store has a newer version.
                     var source = StoreUi.SourceOf(mod.Id, mod.Author);
@@ -664,8 +666,8 @@ sealed partial class LauncherWindow
                         right.Children.Add(upd);
                         listNav.Add(upd);
                     }
-                    right.Children.Add(Badge(StoreUi.SourceLabel(source).ToUpperInvariant(),
-                        source == ModSource.Store ? Color.FromRgb(40, 70, 90) : Color.FromRgb(52, 40, 30)));
+                    right.Children.Add(Badge(blocked != null ? "WITHDRAWN" : StoreUi.SourceLabel(source).ToUpperInvariant(),
+                        blocked != null ? Color.FromRgb(150, 40, 20) : source == ModSource.Store ? Color.FromRgb(40, 70, 90) : Color.FromRgb(52, 40, 30)));
 
                     list.Children.Add(new Border
                     {
@@ -681,7 +683,7 @@ sealed partial class LauncherWindow
                                 WithMargin(check, new Thickness(16, 6, 230, 0)),
                                 WithMargin(new TextBlock
                                 {
-                                    Text = mod.Id,
+                                    Text = blocked != null ? $"{mod.Id}  ·  {blocked}" : mod.Id,
                                     FontSize = 12,
                                     Foreground = Brush(130, Sand),
                                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -867,6 +869,18 @@ sealed partial class LauncherWindow
         var got = new ThemeButton("Got it", primary: true);
         got.Click += (_, _) => CloseSheet();
         OpenSheet(SheetLayout(644, "Running from the Desktop", body, ButtonRow(got), scroll: false), [got]);
+    }
+
+    void ShowBlockedMods(string text)
+    {
+        if (_sheetHost.IsVisible) return; // the Mods page shows it too
+        var body = new StackPanel
+        {
+            Children = { Section("What happened", text), Section("What to do", StoreUi.BlockedHelp) },
+        };
+        var got = new ThemeButton("Got it", primary: true);
+        got.Click += (_, _) => CloseSheet();
+        OpenSheet(SheetLayout(644, StoreUi.BlockedTitle, body, ButtonRow(got), scroll: true), [got]);
     }
 
     /// <summary>Persist ViewConfig (fullscreen, cheats, keys) without an ImGui layout, like LauncherHost.</summary>

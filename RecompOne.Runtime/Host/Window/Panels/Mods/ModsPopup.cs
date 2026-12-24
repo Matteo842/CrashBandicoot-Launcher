@@ -80,6 +80,22 @@ internal sealed class ModsPopup : IPanel
         ImGui.End();
     }
 
+    // ImGui's own TextColored/TextDisabled read their text as a printf format. Mod names and
+    // store texts come from third parties, so a '%' in them must stay plain text.
+    static void TextColored(Vector4 color, string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextUnformatted(text);
+        ImGui.PopStyleColor();
+    }
+
+    static void TextDisabled(string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+        ImGui.TextUnformatted(text);
+        ImGui.PopStyleColor();
+    }
+
     // ---- Installed ----
 
     void DrawInstalled(float ui, bool storeOn)
@@ -87,7 +103,7 @@ internal sealed class ModsPopup : IPanel
         var loaded = ModLoader.LoadedMods;
         ImGui.TextUnformatted($"{loaded.Count} mod(s) loaded");
         ImGui.SameLine();
-        ImGui.TextDisabled($"· {TextureReplacements.Count} tex · {DiscOverlay.RemapCount} disc");
+        TextDisabled($"· {TextureReplacements.Count} tex · {DiscOverlay.RemapCount} disc");
 
         if (ImGui.Button("Reload assets"))
         {
@@ -101,18 +117,18 @@ internal sealed class ModsPopup : IPanel
         {
             ImGui.SameLine();
             var local = when.ToLocalTime().ToString("HH:mm:ss");
-            ImGui.TextDisabled($"last reload {local} ({ModLoader.LastAssetReloadTextureCount} tex, {ModLoader.LastAssetReloadDiscCount} disc)");
+            TextDisabled($"last reload {local} ({ModLoader.LastAssetReloadTextureCount} tex, {ModLoader.LastAssetReloadDiscCount} disc)");
         }
 
         if (AssetHotReload.IsWatching)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled("· watching");
+            TextDisabled("· watching");
         }
 
         CrashUi.Divider(ui);
         ImGui.PushTextWrapPos(0f);
-        ImGui.TextDisabled("Turning a mod on or off is saved at once. " + StoreUi.RestartNote);
+        TextDisabled("Turning a mod on or off is saved at once. " + StoreUi.RestartNote);
         ImGui.PopTextWrapPos();
         ImGui.Spacing();
 
@@ -126,7 +142,7 @@ internal sealed class ModsPopup : IPanel
         var mods = _discovered;
         if (mods.Count == 0)
         {
-            ImGui.TextDisabled(storeOn ? "No mods found. Get one from the Store tab." : "No mods found in the mods folder.");
+            TextDisabled(storeOn ? "No mods found. Get one from the Store tab." : "No mods found in the mods folder.");
             return;
         }
 
@@ -147,18 +163,21 @@ internal sealed class ModsPopup : IPanel
             ImGui.PushID(mod.Id);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
+            var blocked = StoreUi.BlockedReason(mod.Id);
             bool on = StoreUi.IsEnabled(mod.Id);
+            ImGui.BeginDisabled(blocked != null);
             if (ImGui.Checkbox("##on", ref on))
                 StoreUi.SetEnabled(mod.Id, on);
+            ImGui.EndDisabled();
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(string.IsNullOrWhiteSpace(mod.Version) ? mod.Name : $"{mod.Name}  v{mod.Version}");
             if (!string.IsNullOrWhiteSpace(mod.Author))
             {
                 ImGui.SameLine();
-                ImGui.TextDisabled("— " + mod.Author);
+                TextDisabled("— " + mod.Author);
             }
             ImGui.TableNextColumn();
-            ImGui.TextDisabled(StoreUi.SourceLabel(StoreUi.SourceOf(mod.Id, mod.Author)));
+            TextDisabled(StoreUi.SourceLabel(StoreUi.SourceOf(mod.Id, mod.Author)));
             ImGui.TableNextColumn();
             if (storeOn && StoreUi.HasUpdate(mod.Id))
             {
@@ -168,13 +187,18 @@ internal sealed class ModsPopup : IPanel
                     if (StoreUi.Find(mod.Id) is { } item) OpenDetails(item);
                 }
             }
+            else if (blocked != null)
+            {
+                TextColored(CrashUi.WumpaHot, "withdrawn");
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip(StoreUi.BlockedNote(blocked).Replace("%", "%%"));
+            }
             else if (on != loadedIds.Contains(mod.Id))
             {
-                ImGui.TextDisabled("after restart");
+                TextDisabled("after restart");
             }
             else if (on)
             {
-                ImGui.TextDisabled("loaded");
+                TextDisabled("loaded");
             }
             ImGui.PopID();
         }
@@ -270,23 +294,23 @@ internal sealed class ModsPopup : IPanel
             if (_listError != null)
             {
                 ImGui.PushTextWrapPos(0f);
-                ImGui.TextColored(Danger, "You are offline or the store is unreachable.");
-                ImGui.TextDisabled(_listError);
+                TextColored(Danger, "You are offline or the store is unreachable.");
+                TextDisabled(_listError);
                 ImGui.PopTextWrapPos();
                 if (ImGui.Button("Try again")) StartLoad(true);
             }
             else
             {
-                ImGui.TextDisabled("Loading the store…");
+                TextDisabled("Loading the store…");
             }
             return;
         }
-        if (_listError != null) ImGui.TextColored(Danger, "Showing the last list: " + _listError);
+        if (_listError != null) TextColored(Danger, "Showing the last list: " + _listError);
 
         var shown = StoreUi.Filter(_items, _search, _categories.ElementAtOrDefault(_category));
         if (!ImGui.BeginChild("##store-list", Vector2.Zero)) { ImGui.EndChild(); return; }
         if (shown.Count == 0)
-            ImGui.TextDisabled(_items.Count == 0 ? "The store has no mods yet." : "No mods match the search.");
+            TextDisabled(_items.Count == 0 ? "The store has no mods yet." : "No mods match the search.");
         foreach (var item in shown)
         {
             var e = item.Entry;
@@ -300,10 +324,10 @@ internal sealed class ModsPopup : IPanel
             if (tags.Count > 0)
             {
                 ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(string.Join("  ", tags)).X));
-                ImGui.TextColored(CrashUi.WumpaHot, string.Join("  ", tags));
+                TextColored(CrashUi.WumpaHot, string.Join("  ", tags));
             }
             ImGui.Indent(10 * ui);
-            ImGui.TextDisabled($"{e.Author} · v{e.Version} · {StoreUi.FormatSize(e.SizeBytes)} · {StoreUi.CategoryTitle(e.Category)}");
+            TextDisabled($"{e.Author} · v{e.Version} · {StoreUi.FormatSize(e.SizeBytes)} · {StoreUi.CategoryTitle(e.Category)}");
             ImGui.Unindent(10 * ui);
             ImGui.Spacing();
             ImGui.PopID();
@@ -333,7 +357,7 @@ internal sealed class ModsPopup : IPanel
 
         if (_mode == Mode.Notice)
         {
-            ImGui.TextColored(CrashUi.Wumpa, StoreUi.NoticeTitle.ToUpperInvariant());
+            TextColored(CrashUi.Wumpa, StoreUi.NoticeTitle.ToUpperInvariant());
             ImGui.Spacing();
             ImGui.TextUnformatted(StoreUi.NoticeText);
             ImGui.Spacing();
@@ -352,16 +376,17 @@ internal sealed class ModsPopup : IPanel
 
         if (ImGui.Button("< Store")) _mode = Mode.List;
         ImGui.Spacing();
-        ImGui.TextColored(CrashUi.Wumpa, e.Name.ToUpperInvariant());
-        ImGui.TextDisabled($"by {e.Author} · v{e.Version} · {StoreUi.FormatSize(e.SizeBytes)} · {StoreUi.CategoryTitle(e.Category)} · {StoreUi.KindLabel(e)}");
-        if (StoreUi.StateLabel(item) is { Length: > 0 } st) ImGui.TextColored(CrashUi.WumpaHot, st);
+        TextColored(CrashUi.Wumpa, e.Name.ToUpperInvariant());
+        TextDisabled($"by {e.Author} · v{e.Version} · {StoreUi.FormatSize(e.SizeBytes)} · {StoreUi.CategoryTitle(e.Category)} · {StoreUi.KindLabel(e)}");
+        if (StoreUi.StateLabel(item) is { Length: > 0 } st) TextColored(CrashUi.WumpaHot, st);
         ImGui.Spacing();
+        if (StoreUi.BlockedNote(item) is { } blockedNote) TextColored(CrashUi.WumpaHot, blockedNote);
         ImGui.TextUnformatted(e.Description);
         ImGui.Spacing();
-        ImGui.TextDisabled($"Platforms: {StoreUi.PlatformsLabel(e)}   Needs launcher {e.MinLauncher}+");
-        if (e.Dependencies.Length > 0) ImGui.TextDisabled($"Also installs: {string.Join(", ", e.Dependencies)}");
-        if (item.InstalledVersion is { Length: > 0 } iv && iv != e.Version) ImGui.TextDisabled($"Installed: v{iv}");
-        if (StoreUi.RunsCode(e)) ImGui.TextColored(CrashUi.WumpaHot, StoreUi.RunsCodeNote);
+        TextDisabled(StoreUi.NeedsLabel(e));
+        if (e.Dependencies.Length > 0) TextDisabled($"Also installs: {string.Join(", ", e.Dependencies)}");
+        if (item.InstalledVersion is { Length: > 0 } iv && iv != e.Version) TextDisabled($"Installed: v{iv}");
+        if (StoreUi.RunsCode(e)) TextColored(CrashUi.WumpaHot, StoreUi.RunsCodeNote);
         CrashUi.Divider(ui);
 
         var running = _job is { Done: false } j && j.Id == e.Id;
@@ -394,14 +419,14 @@ internal sealed class ModsPopup : IPanel
                     ImGui.SameLine();
                     break;
                 case InstallState.Incompatible:
-                    ImGui.TextDisabled($"This mod needs launcher {e.MinLauncher} or newer, or another platform.");
+                    TextDisabled($"This mod needs launcher {e.MinLauncher} or newer, or another platform.");
                     break;
             }
             ImGui.EndDisabled();
             if (item.State is InstallState.Installed or InstallState.UpdateAvailable)
             {
                 var on = StoreUi.IsEnabled(e.Id);
-                if (_offerEnableId != e.Id)
+                if (_offerEnableId != e.Id && item.BlockedReason == null)
                 {
                     if (ImGui.Button(on ? "Disable" : "Enable"))
                     {
@@ -419,13 +444,13 @@ internal sealed class ModsPopup : IPanel
             {
                 ImGui.NewLine();
             }
-            if (busyOther) ImGui.TextDisabled($"{_job!.Verb} {_job.Name}… one download at a time.");
+            if (busyOther) TextDisabled($"{_job!.Verb} {_job.Name}… one download at a time.");
         }
 
         if (_offerEnableId == e.Id && !running)
         {
             ImGui.Spacing();
-            ImGui.TextColored(Ok, "Installed. Turn it on now?");
+            TextColored(Ok, "Installed. Turn it on now?");
             if (ImGui.Button("Enable now"))
             {
                 StoreUi.SetEnabled(e.Id, true);
@@ -440,13 +465,13 @@ internal sealed class ModsPopup : IPanel
                 _message = "Installed, not enabled. Turn it on later from Installed.";
                 _messageIsError = false;
             }
-            ImGui.TextDisabled(StoreUi.RestartNote);
+            TextDisabled(StoreUi.RestartNote);
         }
 
         if (_message != null)
         {
             ImGui.Spacing();
-            ImGui.TextColored(_messageIsError ? Danger : Ok, _message);
+            TextColored(_messageIsError ? Danger : Ok, _message);
         }
         ImGui.PopTextWrapPos();
         ImGui.EndChild();

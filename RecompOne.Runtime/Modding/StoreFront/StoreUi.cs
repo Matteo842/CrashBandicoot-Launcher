@@ -77,7 +77,38 @@ public static class StoreUi
 
     public static string KindLabel(StoreEntry e) => RunsCode(e) ? "C# code" : "Assets only";
 
-    public static string StateLabel(StoreItem item) => item.State switch
+    /// <summary>Text shown on a withdrawn mod, or null.</summary>
+    public static string? BlockedNote(StoreItem item) =>
+        item.BlockedReason == null ? null : BlockedNote(item.BlockedReason);
+
+    public static string BlockedNote(string reason) => "Withdrawn, the game does not load it. " + reason;
+
+    /// <summary>Why an installed mod is withdrawn, or null.</summary>
+    public static string? BlockedReason(string id) => ModStore.BlockedReason(id);
+
+    /// <summary>
+    /// Launcher start: refresh the withdrawn list, then (through <paramref name="onUi"/>, on the UI
+    /// thread) turn withdrawn mods off and hand over a message when one of them was on.
+    /// </summary>
+    public static void CheckBlockedAtStart(Action<Action> onUi, Action<string> show)
+    {
+        _ = Task.Run(async () =>
+        {
+            await ModStore.RefreshBlockedAsync(CancellationToken.None).ConfigureAwait(false);
+            onUi(() =>
+            {
+                var off = ModStore.DisableBlocked();
+                if (off.Count > 0) show(string.Join("\n\n", off.Select(m => $"{m.Name}: {m.Reason}")));
+            });
+        }).ContinueWith(t => Console.WriteLine($"[Store] withdrawn check failed: {t.Exception?.GetBaseException().Message}"),
+            TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    public const string BlockedTitle = "Mod turned off";
+    public const string BlockedHelp =
+        "The mod store withdrew this mod, so it was turned off. Open Mods, Store to update or uninstall it.";
+
+    public static string StateLabel(StoreItem item) => item.BlockedReason != null ? "Withdrawn" : item.State switch
     {
         InstallState.Installed => "Installed",
         InstallState.UpdateAvailable => "Update " + item.Entry.Version,
@@ -95,6 +126,9 @@ public static class StoreUi
 
     public static string PlatformsLabel(StoreEntry e) =>
         e.Platforms is { Length: > 0 } p ? string.Join(", ", p) : "All platforms";
+
+    public static string NeedsLabel(StoreEntry e) =>
+        $"Platforms: {PlatformsLabel(e)}" + (e.MinLauncher.Length > 0 ? $"    Needs launcher {e.MinLauncher}+" : "");
 
     // ---- Installed mods ----
 
@@ -142,6 +176,7 @@ public static class StoreUi
 
     public static bool IsEnabled(string id) =>
         ConfigManager.Game.ModsConfigured
+        && BlockedReason(id) == null
         && (ConfigManager.Game.ActiveMods ?? []).Contains(id, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -153,7 +188,7 @@ public static class StoreUi
         var g = ConfigManager.Game;
         var list = g.ModsConfigured ? new List<string>(g.ActiveMods ?? []) : [];
         list.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
-        if (enabled) list.Add(id);
+        if (enabled && BlockedReason(id) == null) list.Add(id);
         g.ModsConfigured = true;
         g.ActiveMods = list;
         ConfigManager.SaveGame();

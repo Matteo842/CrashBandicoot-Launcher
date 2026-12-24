@@ -25,6 +25,12 @@ public sealed record StoreItem(StoreEntry Entry, InstallState State, string? Ins
     /// copied into <c>mods/</c> by hand: the store never touches those.
     /// </summary>
     public bool ManagedByStore { get; init; }
+
+    /// <summary>
+    /// Set when the installed copy was withdrawn from the store: the game does not load it.
+    /// The user can update it (when a good version exists) or uninstall it.
+    /// </summary>
+    public string? BlockedReason { get; init; }
 }
 
 public sealed record StoreResult<T>(T? Value, string? Error)

@@ -27,6 +27,48 @@ pack, host and submit a mod.
 - A released version's file never changes. To fix a mod, publish a new version
   and add it to `versions`.
 
+## Takedown requests
+
+If you own rights to something a listed mod contains, open an
+[issue](https://github.com/Matteo842/CrashBandicoot-Launcher/issues/new) in this repository
+that names the mod and the content. The entry is removed and the mod is withdrawn
+(see below) while the request is looked at. The files are not hosted here: to have a file
+itself deleted, contact the author of the mod or GitHub, where the release is.
+
+Problems that would put users at risk (a mod that does harm) can be reported the same way.
+
+## How entries are added
+
+- With the [Submit a mod](https://github.com/Matteo842/CrashBandicoot-Launcher/issues/new?template=submit-mod.yml)
+  form. `.github/workflows/store-submit.yml` checks it, writes the entry and prepares a pull request.
+- With a pull request that edits `store/index.json`. `.github/workflows/store-validate.yml` checks it.
+
+Both use `CrashBandicoot.ModTools validate-index`: format, unique ids, versions, checksum and
+size of every new zip, the installer's own zip checks, `mod.json` against the entry, released
+versions unchanged, downloads still on the same GitHub account. A maintainer reads the
+`CHECK` lines (images, sounds, calls such as `Process.Start`) and merges. The checks do not
+prove that a mod is harmless or free of game data.
+
+## Withdrawing a mod
+
+Add an object to the top-level `blocked` array (and remove the entry from `mods` if nothing
+of it may stay listed):
+
+```json
+"blocked": [
+  { "id": "example-mod", "reason": "Contained game files." },
+  { "id": "other-mod", "sha256": ["64 hex characters"], "reason": "1.0.0 damaged saves. Update to 1.0.1." }
+]
+```
+
+- Without `sha256` the whole mod is withdrawn; with it, only those files are.
+- The launcher hides a withdrawn mod and does not install it. If the store installed it
+  earlier, the launcher turns it off, shows `reason` to the user, and the game does not load
+  it. The files stay until the user uninstalls the mod.
+- Launchers check when they start, if the store is on and has installed something. The last
+  list is kept in `mods/.store/cache/blocked.json`, so it also works offline.
+- Mods the user copied into `mods/` by hand are never affected.
+
 ## Format (schemaVersion 1)
 
 ```json
@@ -71,6 +113,7 @@ pack, host and submit a mod.
 |-------|------|----------|---------|
 | `schemaVersion` | integer | yes | Format version. This document describes `1`. A launcher refuses an index with a higher number and asks the user to update. |
 | `mods` | array | yes | One object per mod. Order does not matter; the launcher sorts by name. |
+| `blocked` | array | no | Withdrawn mods: `id`, `reason` and optionally `sha256` (array). See "Withdrawing a mod". |
 
 ### Mod
 

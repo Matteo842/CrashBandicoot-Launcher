@@ -1,0 +1,170 @@
+name: Store submission
+
+# "Submit a mod" issue form -> checked entry -> pull request for the maintainer.
+# Nothing reaches the store until a maintainer merges that pull request.
+#
+# The issue text and the zip are untrusted. The job that reads them has a read-only token;
+# the job that can write never sees the zip and only uses the checked index and a title whose
+# format it verifies again. Mod code is not compiled or run.
+on:
+  issues:
+    types: [opened, edited]
+  # Run again by hand, for example when the pull request conflicts with one merged before it.
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number of the submission
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: store-submit-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: true
+
+env:
+  ISSUE: ${{ github.event.issue.number || inputs.issue }}
+
+jobs:
+  check:
+    name: Check the submission
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.state == 'open' &&
+       contains(github.event.issue.body, '### Zip download link') &&
+       contains(github.event.issue.body, '### No game data'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+      sha: ${{ steps.check.outputs.sha }}
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the checker
+        run: dotnet build tools/CrashBandicoot.ModTools -c Release -v q -o "$RUNNER_TEMP/modtools"
+
+      - name: Read the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::not an issue number"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
+          jq -r '.body // ""' "$RUNNER_TEMP/issue.json" > "$RUNNER_TEMP/body.md"
+          jq -r '.user.login' "$RUNNER_TEMP/issue.json" > "$RUNNER_TEMP/author.txt"
+
+      - name: Check
+        id: check
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          ok=true
+          dotnet "$RUNNER_TEMP/modtools/CrashBandicoot.ModTools.dll" submit-entry \
+            --body "$RUNNER_TEMP/body.md" --issue-author "$(cat "$RUNNER_TEMP/author.txt")" \
+            --index store/index.json --out "$RUNNER_TEMP/out/index.json" \
+            --title "$RUNNER_TEMP/out/title.txt" --report "$RUNNER_TEMP/out/report.txt" || ok=false
+          # No report = the checker itself broke: fail the run instead of blaming the author.
+          test -f "$RUNNER_TEMP/out/report.txt"
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: submission
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  publish:
+    name: Open the pull request
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OK: ${{ needs.check.outputs.ok }}
+      BASE: ${{ github.event.repository.default_branch }}
+    steps:
+      # The commit the entry was checked against, so a store change merged meanwhile is not undone.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: submission
+          path: ${{ runner.temp }}/out
+
+      - name: Pull request and answer
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]]
+          out="$RUNNER_TEMP/out"
+          report() { echo '~~~text'; cat "$out/report.txt"; echo '~~~'; }
+
+          if [ "$OK" != true ]; then
+            {
+              echo "The check found a problem, so this mod cannot be listed yet."
+              echo "Fix it and edit the form above; the check runs again by itself."
+              echo
+              report
+            } > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$ISSUE" --edit-last --create-if-none --body-file "$RUNNER_TEMP/comment.md"
+            exit 0
+          fi
+
+          title="$(head -n 1 "$out/title.txt")"
+          [[ "$title" =~ ^Store:\ (add|update)\ [A-Za-z0-9._-]+\ [0-9A-Za-z.-]+$ ]]
+          branch="store/issue-$ISSUE"
+          cp "$out/index.json" store/index.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add store/index.json
+          git commit -m "$title" -m "Submitted in #$ISSUE."
+          git push --force origin "HEAD:refs/heads/$branch"
+
+          {
+            echo "Closes #$ISSUE"
+            echo
+            echo "Made from the submission form. The checks below already ran on this exact file"
+            echo "(the zip is pinned by its sha256). Look at the CHECK lines and at the mod's source, then merge."
+            echo
+            report
+          } > "$RUNNER_TEMP/pr.md"
+          pr="$(gh pr list --head "$branch" --base "$BASE" --state open --json url --jq '.[0].url // ""')"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file "$RUNNER_TEMP/pr.md"
+          else
+            # Needs Settings > Actions > General > "Allow GitHub Actions to create and approve
+            # pull requests". Without it the branch is ready and the maintainer opens it by link.
+            pr="$(gh pr create --head "$branch" --base "$BASE" --title "$title" --body-file "$RUNNER_TEMP/pr.md")" || pr=""
+          fi
+
+          {
+            echo "The check passed. A maintainer will look at the mod before it appears in the store."
+            echo
+            if [ -n "$pr" ]; then
+              echo "Pull request: $pr"
+            else
+              echo "Maintainer: open the pull request from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BASE...$branch?expand=1"
+            fi
+            echo
+            report
+          } > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE" --edit-last --create-if-none --body-file "$RUNNER_TEMP/comment.md"

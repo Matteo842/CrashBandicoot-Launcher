@@ -6,9 +6,19 @@
   "required": ["schemaVersion", "mods"],
   "properties": {
     "schemaVersion": { "const": 1 },
-    "mods": { "type": "array", "items": { "$ref": "#/$defs/mod" } }
+    "mods": { "type": "array", "items": { "$ref": "#/$defs/mod" } },
+    "blocked": { "type": "array", "items": { "$ref": "#/$defs/block" } }
   },
   "$defs": {
+    "block": {
+      "type": "object",
+      "required": ["id", "reason"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" },
+        "sha256": { "type": "array", "items": { "type": "string", "pattern": "^[0-9A-Fa-f]{64}$" } },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
     "https": { "type": "string", "pattern": "^https://" },
     "mod": {
       "type": "object",

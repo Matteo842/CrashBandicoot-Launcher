@@ -1,3 +1,4 @@
+using RecompOne.Runtime.Modding.StoreFront;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -114,6 +115,8 @@ sealed partial class LauncherWindow : Window
         _anim.Start();
         _stage.Focus();
         InitState();
+        // 3.0: switch off store mods that were withdrawn since the last start.
+        StoreUi.CheckBlockedAtStart(a => Dispatcher.UIThread.Post(a), ShowBlockedMods);
         RecompOne.Runtime.Host.Window.TextShaper.Warm(k => Dispatcher.UIThread.Post(() => GlyphToast.Pop(this, k)));
     }
 
