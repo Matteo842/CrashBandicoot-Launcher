@@ -11,6 +11,7 @@ body:
         A bot checks this form in a few minutes and answers here. If something is wrong, edit the form and it checks again.
         Send it from the GitHub account that holds the release: that account is shown as the author.
         Name, version and dependencies are read from the `mod.json` in your zip.
+        A `README.md` next to it is shown in the store as "How to use" (at most 6,000 characters).
   # The labels below are read by tools/CrashBandicoot.ModTools/StoreValidator.cs (SubmitAsync)
   # and by .github/workflows/store-submit.yml. Change them together.
   - type: input
@@ -68,7 +69,7 @@ body:
     id: description
     attributes:
       label: Description
-      description: One or two sentences shown in the store (at most 500 characters).
+      description: One or two sentences shown in the store (at most 500 characters). Longer instructions go in the `README.md` of your mod.
     validations:
       required: true
   - type: textarea

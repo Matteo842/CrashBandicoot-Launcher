@@ -32,6 +32,9 @@ public sealed class PackResult
     /// <summary>The zip is good to install, but the author should look at these.</summary>
     public IReadOnlyList<string> Warnings { get; internal set; } = [];
 
+    /// <summary>Not wrong, only what would make the mod better for players.</summary>
+    public IReadOnlyList<string> Hints { get; internal set; } = [];
+
     public string ZipPath { get; internal set; } = "";
     public string Id { get; internal set; } = "";
     public string Version { get; internal set; } = "";
@@ -174,6 +177,7 @@ public static partial class ModPackager
         }
 
         var warnings = Warnings(modDir, info, files);
+        result.Hints = CheckReadme(modDir, warnings);
         if (newManifest != null)
         {
             // The zip exists: from here on a problem is a warning, not a failed pack.
@@ -287,7 +291,8 @@ public static partial class ModPackager
     static List<string> Warnings(string modDir, ModInfo info, List<(string Full, string Rel)> files)
     {
         var list = new List<string>();
-        if (files.Count == 1)
+        int content = files.Count(f => !ModDetails.IsReadme(f.Rel));   // mod.json and what the mod is made of
+        if (content == 1)
             list.Add("The mod has no files besides mod.json, so it does nothing yet.");
         if (ModScaffold.GitHubName(info.Author) is not { } account || account != info.Author)
             list.Add("To publish this mod, \"author\" in mod.json must be your GitHub user name.");
@@ -312,11 +317,24 @@ public static partial class ModPackager
         if (assets.HdTextures is { } hd)
         {
             var folder = ModAssetFiles.NormalizeRel(string.IsNullOrWhiteSpace(hd.Folder) ? "textures-hd" : hd.Folder);
-            if (files.Count > 1 && !packed.Any(p => p.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)
+            if (content > 1 && !packed.Any(p => p.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)
                                                     && p.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
                 list.Add($"There are no PNG files in {folder}/.");
         }
         return list;
+    }
+
+    /// <summary>The store shows README.md as "How to use". Hints when there is nothing to show yet.</summary>
+    static string[] CheckReadme(string modDir, List<string> warnings)
+    {
+        const string why = "Players see it as \"How to use\" in the store and in Mods.";
+        if (ModDetails.Read(modDir) is not { } text)
+            return [File.Exists(Path.Combine(modDir, ModDetails.FileName))
+                ? $"{ModDetails.FileName} is still the example text, so it is not shown. Write there how to use the mod. {why}"
+                : $"The mod has no {ModDetails.FileName}. Add one next to mod.json that says how to use the mod. {why}"];
+        if (ModDetails.Problem(text) is { } problem)
+            warnings.Add($"{ModDetails.FileName} {problem}. The store does not take it like this.");
+        return ModDetails.HasStarterLines(text) ? [$"{ModDetails.FileName} still has lines of the example text (\"Write here …\")."] : [];
     }
 
     static string Short(List<string> names) =>

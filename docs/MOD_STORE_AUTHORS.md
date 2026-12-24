@@ -28,7 +28,8 @@ are for scripts and build servers.
 
 In **Mods → Create**, fill in the mod's name and your GitHub user name, choose the type and press **Create**.
 The launcher makes `mods/<id>/` with a valid `mod.json`. A code mod also gets a small C#
-file that already works and shows where to start. The new mod appears in
+file that already works and shows where to start, and every mod gets a `README.md` to fill in
+(see [below](#how-to-use-the-readmemd)). The new mod appears in
 **Installed**, turned off: turn it on, save and restart the game to try it.
 
 A mod is a folder with a `mod.json`:
@@ -54,6 +55,25 @@ A mod is a folder with a `mod.json`:
 
 Put C# files (`*.cs`) next to `mod.json`; see the sample mods in `examples/mods/` and
 [MODDING.md](MODDING.md).
+
+### How to use: the README.md
+
+The short description of the store is one or two sentences. If your mod needs more (which
+buttons, which steps, which settings), write it in a `README.md` next to `mod.json`. That is
+all: there is nothing more to fill in when you submit.
+
+- The store shows it as **How to use** on the page of your mod. The launchers and the game
+  show it for installed mods too, without internet, also when the mod was copied by hand.
+- A mod without a `README.md` is fine: nothing is shown. The example text of a new mod is
+  not shown either, until you change it. **Pack** reminds you.
+- At most 6,000 characters. The store refuses a longer text, and one with control or
+  invisible characters.
+- The store always shows the text of your newest version. To change it, release a new version.
+
+It understands a small part of Markdown: `#` titles, paragraphs, `-` and `1.` lists,
+`**bold**`, `` `code` `` and code blocks between lines of three back ticks. Pictures, tables
+and HTML do not work. A link must start with `https://`, and its real address is always
+visible: `[guide](https://example.com/a)` shows as "guide (https://example.com/a)".
 
 ## 2. Pack it
 
@@ -132,7 +152,8 @@ Then open a pull request to this repository that edits only `store/index.json`:
 
 - new mod: add the printed object to the `mods` array;
 - new version of your mod: add the object inside `versions` of the printed entry to
-  your mod's `versions` array (keep the older versions).
+  your mod's `versions` array (keep the older versions), and replace `details` with the printed
+  one. If nothing was printed for it, the new version has no `README.md`: remove the old `details`.
 
 In the pull request, link the mod's source and say in one line what it does. The same
 checks run on it. To run them yourself first:

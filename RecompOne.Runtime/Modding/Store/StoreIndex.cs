@@ -29,6 +29,8 @@ public sealed class StoreIndexMod
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("author")] public string Author { get; set; } = "";
     [JsonPropertyName("description")] public string Description { get; set; } = "";
+    /// <summary>Copy of the newest version's README.md, at most <see cref="ModDetails.MaxLength"/> characters.</summary>
+    [JsonPropertyName("details")] public string? Details { get; set; }
     [JsonPropertyName("category")] public string Category { get; set; } = "";
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("homepage")] public string? Homepage { get; set; }
@@ -124,6 +126,10 @@ public static partial class StoreIndex
         file.Blocked = (file.Blocked ?? []).Where(b => b != null && IsValidId(b.Id)).ToList();
         return file;
     }
+
+    /// <summary>The highest version, or null. Its first download holds the README.md that <c>details</c> copies.</summary>
+    public static StoreIndexVersion? Newest(StoreIndexMod mod) => (mod.Versions ?? [])
+        .Where(v => v != null).MaxBy(v => v.Version, Comparer<string>.Create(StoreVersion.Compare));
 
     /// <summary>Why this exact download is withdrawn, or null. <paramref name="sha256"/> null = the whole mod.</summary>
     public static string? BlockReason(IEnumerable<StoreIndexBlock>? blocks, string id, string? sha256)
@@ -245,6 +251,7 @@ public static partial class StoreIndex
             (v.Dependencies ?? []).Where(IsValidId).ToArray())
         {
             Changelog = (v.Changelog ?? "").Trim(),
+            Details = ModDetails.Normalize(mod.Details),
         };
     }
 }

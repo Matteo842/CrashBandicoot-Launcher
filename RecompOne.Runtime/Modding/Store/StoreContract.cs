@@ -13,6 +13,9 @@ public sealed record StoreEntry(
 {
     /// <summary>Changelog text of this version (may be empty).</summary>
     public string Changelog { get; init; } = "";
+
+    /// <summary>README.md of the newest version (Markdown, may be empty). Show it through <c>ModText</c>.</summary>
+    public string Details { get; init; } = "";
 }
 
 public enum InstallState { NotInstalled, Installed, UpdateAvailable, Incompatible }

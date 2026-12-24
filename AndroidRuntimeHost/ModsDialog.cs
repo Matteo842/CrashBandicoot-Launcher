@@ -296,6 +296,14 @@ static partial class ModsDialog
             toggle.CheckedChange += (_, e) => _enabled[mod.Id] = e.IsChecked;
             top.AddView(toggle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
+            if (RecompOne.Runtime.Modding.Store.ModDetails.Read(mod.SourcePath) is { } readme)
+            {
+                var how = Button(ModText.Title.ToUpperInvariant(), primary: false);
+                how.TextSize = 9;
+                how.Click += (_, _) => ShowHowTo(mod.Name, readme);
+                top.AddView(how, new LinearLayout.LayoutParams(Dp(92), Dp(32)) { LeftMargin = Dp(6) });
+            }
+
             if (!AndroidMods.IsStockSample(mod))
             {
                 var remove = Button("DEL", primary: false);

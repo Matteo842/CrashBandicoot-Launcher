@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using RecompOne.Runtime.Modding;
 using RecompOne.Runtime.Modding.Store;
+using RecompOne.Runtime.Modding.StoreFront;
 
 namespace CrashBandicoot.ModTools;
 
@@ -155,12 +156,19 @@ static partial class StoreValidator
             .Select(d => Key(m.Id, v, d)))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int fresh = 0;
         foreach (var m in file.Mods)
+        {
+            var shown = StoreIndex.Newest(m);
+            bool sameDetails = old?.Mods.FirstOrDefault(o => string.Equals(o?.Id, m.Id, StringComparison.OrdinalIgnoreCase)) is { } o
+                && (o.Details ?? "") == (m.Details ?? "") && StoreIndex.Newest(o)?.Version == shown?.Version;
             foreach (var v in m.Versions)
-                foreach (var d in v.Downloads.Where(d => !known.Contains(Key(m.Id, v, d))))
+                foreach (var d in v.Downloads)
                 {
+                    bool details = v == shown && d == v.Downloads[0];
+                    if (known.Contains(Key(m.Id, v, d)) && !(details && !sameDetails)) continue;
                     fresh++;
-                    await CheckDownloadAsync(m, v, d, rep).ConfigureAwait(false);
+                    await CheckDownloadAsync(m, v, d, details, rep).ConfigureAwait(false);
                 }
+        }
         rep.Info($"{file.Mods.Count} mod(s) listed, {fresh} new download(s) checked, {file.Blocked.Count} withdrawn");
     }
 
@@ -199,6 +207,13 @@ static partial class StoreValidator
             CheckText(w, "name", m.Name, MaxName, true, false, rep);
             CheckText(w, "author", m.Author, MaxName, true, false, rep);
             CheckText(w, "description", m.Description, MaxDescription, false, true, rep);
+            if (m.Details != null)
+            {
+                if (ModDetails.Problem(m.Details) is { } problem) rep.Error($"{w}: details {problem}");
+                else if (ModDetails.IsStarter(m.Details)) rep.Error($"{w}: details is still the example text of a new mod");
+                else if (m.Details.Length == 0 || ModDetails.Normalize(m.Details) != m.Details)
+                    rep.Error($"{w}: details must not be empty or start or end with blank lines, or have tabs");
+            }
             if (m.Kind is not ("" or "code" or "assets")) rep.Error($"{w}: kind must be code or assets");
             if (!string.IsNullOrEmpty(m.Category) && !Categories.Contains(m.Category))
                 rep.Look($"{w}: new category '{m.Category}'");
@@ -335,7 +350,7 @@ static partial class StoreValidator
 
     // ------------------------------------------------------------------ downloads
 
-    static async Task CheckDownloadAsync(StoreIndexMod m, StoreIndexVersion v, StoreIndexDownload d, Report rep)
+    static async Task CheckDownloadAsync(StoreIndexMod m, StoreIndexVersion v, StoreIndexDownload d, bool details, Report rep)
     {
         var w = $"{m.Id} {v.Version}";
         await WithZipAsync(d.Url, w, rep, (zip, dir, sha, size) =>
@@ -355,6 +370,8 @@ static partial class StoreValidator
             var a = (info.Dependencies ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (!a.SetEquals(v.Dependencies ?? []))
                 rep.Error($"{w}: dependencies differ from mod.json ({string.Join(", ", a)})");
+            if (details && (ModDetails.Read(dir) ?? "") != (m.Details ?? ""))
+                rep.Error($"{w}: details must be the {ModDetails.FileName} of the newest version (index-entry prints it)");
         }).ConfigureAwait(false);
     }
 
@@ -437,6 +454,13 @@ static partial class StoreValidator
         int sounds = types.Where(t => t.Key is ".wav" or ".ogg" or ".mp3" or ".flac" or ".vag").Sum(t => t.Value);
         if (images + sounds > 0)
             rep.Look($"{what}: {images} image(s) and {sounds} sound(s); look that they are the author's own work");
+        if (ModDetails.Read(dir) is { } readme)
+        {
+            rep.Info($"{what}: {ModDetails.FileName}, {readme.Length} characters, shown as \"{ModText.Title}\"");
+            if (ModDetails.HasStarterLines(readme)) rep.Look($"{what}: {ModDetails.FileName} still has example lines");
+            foreach (var link in ModText.Links(ModText.Parse(readme)).Take(20))
+                rep.Look($"{what}: {ModDetails.FileName} links to {link}");
+        }
         rep.Info($"{what}: {string.Join(", ", types.Select(t => $"{t.Value} {(t.Key.Length == 0 ? "(no type)" : t.Key)}"))}");
         return info;
     }
@@ -511,10 +535,14 @@ static partial class StoreValidator
 
         StoreIndexVersion? version = null;
         ModInfo? info = null;
+        string? readme = null;
         bool code = false;
         await WithZipAsync(url, "zip", rep, (zip, dir, sha, size) =>
         {
             info = Inspect(zip, dir, "zip", rep, out code);
+            readme = ModDetails.Read(dir);
+            if (readme != null && ModDetails.Problem(readme) is { } problem)
+                rep.Error($"{ModDetails.FileName} {problem}. Change it and pack the mod again");
             version = new StoreIndexVersion
             {
                 Version = info?.Version ?? "",
@@ -549,6 +577,8 @@ static partial class StoreValidator
         mod.Homepage = Link(F("Mod page")) ?? mod.Homepage ?? (release.Success ? $"https://github.com/{owner}/{release.Groups[2].Value}" : null);
         mod.IconUrl = Link(F("Icon")) ?? mod.IconUrl;
         mod.Versions.Insert(0, version);
+        // Always the text of the newest version, also when it no longer has one.
+        if (StoreIndex.Newest(mod) == version) mod.Details = readme;
 
         // The result goes through the same checks as a hand-made pull request.
         var json = JsonSerializer.Serialize(file, _write) + "\n";

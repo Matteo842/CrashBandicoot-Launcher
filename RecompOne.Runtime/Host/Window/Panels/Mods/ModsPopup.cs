@@ -38,6 +38,12 @@ internal sealed class ModsPopup : IPanel
     string? _message;
     bool _messageIsError;
     string? _offerEnableId;
+    // "How to use": text of an installed mod (over the list), and of the store details page.
+    Dictionary<string, string> _readmes = [];
+    (string Name, string Text)? _howTo;
+    bool _howToFocus;
+    readonly ModTextPanel _howToView = new();
+    (StoreItem Item, long Tick, string? Text) _details;
 
     static readonly Vector4 Ok = new(0.49f, 1f, 0.6f, 1f);
     static readonly Vector4 Danger = new(1f, 0.23f, 0.23f, 1f);
@@ -100,6 +106,18 @@ internal sealed class ModsPopup : IPanel
 
     void DrawInstalled(float ui, bool storeOn)
     {
+        if (_howTo is { } open)
+        {
+            if (ImGui.Button("< Installed")) _howTo = null;
+            ImGui.SameLine();
+            TextColored(CrashUi.Wumpa, open.Name.ToUpperInvariant());
+            if (_howToFocus) ImGui.SetNextWindowFocus();   // arrows and pad scroll at once
+            _howToFocus = false;
+            if (ImGui.BeginChild("##how-to", Vector2.Zero)) _howToView.Draw(open.Text, ui);
+            ImGui.EndChild();
+            return;
+        }
+
         var loaded = ModLoader.LoadedMods;
         ImGui.TextUnformatted($"{loaded.Count} mod(s) loaded");
         ImGui.SameLine();
@@ -137,6 +155,8 @@ internal sealed class ModsPopup : IPanel
         {
             try { _discovered = ModLoader.DiscoverInfos(); }
             catch { _discovered = []; }
+            _readmes = _discovered.Select(m => (m.SourcePath, Text: ModDetails.Read(m.SourcePath)))
+                .Where(m => m.Text != null).ToDictionary(m => m.SourcePath, m => m.Text!);
             _discoveredAt = DateTime.UtcNow;
         }
         var mods = _discovered;
@@ -175,6 +195,11 @@ internal sealed class ModsPopup : IPanel
             {
                 ImGui.SameLine();
                 TextDisabled("— " + mod.Author);
+            }
+            if (_readmes.TryGetValue(mod.SourcePath, out var readme))
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton(ModText.Title)) (_howTo, _howToFocus) = ((mod.Name, readme), true);
             }
             ImGui.TableNextColumn();
             TextDisabled(StoreUi.SourceLabel(StoreUi.SourceOf(mod.Id, mod.Author)));
@@ -474,6 +499,15 @@ internal sealed class ModsPopup : IPanel
             TextColored(_messageIsError ? Danger : Ok, _message);
         }
         ImGui.PopTextWrapPos();
+        // Looked up again once a second at most: it may read the file of the installed mod.
+        if (!ReferenceEquals(_details.Item, item) || Environment.TickCount64 - _details.Tick > 1000)
+            _details = (item, Environment.TickCount64, StoreUi.Details(item));
+        if (_mode == Mode.Details && _details.Text is { } howTo)
+        {
+            ImGui.Spacing();
+            ImGui.Spacing();
+            _howToView.Draw(howTo, ui);
+        }
         ImGui.EndChild();
     }
 

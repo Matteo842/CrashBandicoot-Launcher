@@ -293,6 +293,7 @@ sealed partial class LauncherWindow : Window
     {
         if (_nav.Count == 0) return;
         var current = FocusedNav();
+        if (current is ModTextControl text && text.Step(delta > 0)) return;   // long text: scroll it first
         var index = current == null ? (delta > 0 ? -1 : 0) : _nav.IndexOf(current);
         for (var step = 0; step < _nav.Count; step++)
         {
@@ -308,6 +309,7 @@ sealed partial class LauncherWindow : Window
     static void FocusNav(Control c)
     {
         c.Focus(NavigationMethod.Directional);
+        if (c is ModTextControl text) text.ShowSome();
         c.BringIntoView();
     }
 

@@ -108,6 +108,17 @@ public static class StoreUi
     public const string BlockedHelp =
         "The mod store withdrew this mod, so it was turned off. Open Mods, Store to update or uninstall it.";
 
+    /// <summary>
+    /// "How to use" text of the details page, or null. The installed version shows its own file;
+    /// before an install or an update it is the store's copy.
+    /// </summary>
+    public static string? Details(StoreItem item)
+    {
+        var own = item.State == InstallState.Installed
+            ? ModDetails.Read(Path.Combine(AppPaths.ModsDir, item.Entry.Id)) : null;
+        return own ?? (item.Entry.Details.Length > 0 ? item.Entry.Details : null);
+    }
+
     public static string StateLabel(StoreItem item) => item.BlockedReason != null ? "Withdrawn" : item.State switch
     {
         InstallState.Installed => "Installed",

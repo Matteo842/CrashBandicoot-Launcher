@@ -400,6 +400,12 @@ sealed partial class LauncherWindow
 
             if (_message != null)
                 _body.Children.Add(Colored(_message, _messageIsError ? Danger : Ok, 15, top: 10));
+            if (_mode == Mode.Details && StoreUi.Details(item) is { } howTo)
+            {
+                var view = new ModTextControl(howTo) { Margin = new Thickness(0, 16, 0, 0) };
+                _body.Children.Add(view);
+                Nav.Add(view);
+            }
         }
 
         void RequestInstall(StoreItem item)

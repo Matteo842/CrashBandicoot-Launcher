@@ -408,6 +408,7 @@ static partial class StoreSelfTest
         Check(s.IndexGets == gets + 1, "saved list older than 15 minutes is checked again");
 
         await ValidatorTests(s);
+        await DetailsTests(s, root);
 
         CreatorTests(root, mods);
         ModApiTests(mods);

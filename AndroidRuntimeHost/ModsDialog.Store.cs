@@ -397,6 +397,8 @@ static partial class ModsDialog
             if (_message != null)
                 body.AddView(Text(_message, 11.5f, _messageIsError ? Color.Rgb(255, 59, 59) : Color.Rgb(125, 255, 154), _bodyFont),
                     Margin(top: 8));
+            if (_mode == StoreMode.Details && StoreUi.Details(item) is { } howTo)
+                body.AddView(HowToView(howTo), Margin(top: 12, bottom: 4));
             return primary;
         }
 

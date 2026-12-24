@@ -28,6 +28,7 @@
         "name": { "type": "string", "minLength": 1 },
         "author": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
+        "details": { "type": "string", "minLength": 1, "maxLength": 6000 },
         "category": { "type": "string" },
         "kind": { "enum": ["code", "assets"] },
         "homepage": { "$ref": "#/$defs/https" },
