@@ -4,12 +4,20 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Numerics;
 using System.Text.Json;
+using RecompOne.Runtime;
 
 namespace WideEditor;
 
 static class Env
 {
-    public static readonly string? Repo = FindRepo();
+    /// <summary>The project folder, when the editor runs from the source code. Without it (the
+    /// editor as a mod) everything is in the game's own folder.</summary>
+    public static string? Repo { get; private set; } = FindRepo();
+
+    public static void UseGameFolder() => Repo = null;
+
+    /// <summary>Editor settings and log.</summary>
+    public static string DataDir => Repo != null ? AppContext.BaseDirectory : Path.Combine(AppPaths.Root, "WideEdits");
 
     static string? FindRepo()
     {
@@ -21,7 +29,11 @@ static class Env
     /// <summary>The game's build folders (Release first): live edits are copied there.</summary>
     public static IEnumerable<string> GameDirs()
     {
-        if (Repo == null) yield break;
+        if (Repo == null)
+        {
+            yield return AppPaths.Root;
+            yield break;
+        }
         foreach (var config in new[] { "Release", "Debug" })
         {
             string dir = Path.Combine(Repo, "CrashBandicoot.Launcher", "bin", config, "net10.0-windows");
@@ -30,10 +42,21 @@ static class Env
         }
     }
 
-    /// <summary>Built into the game (embedded resource of RecompOne.Runtime).</summary>
+    /// <summary>With the source code: built into the game (embedded resource of RecompOne.Runtime).</summary>
     public static string EditsFile(int level) => Repo != null
         ? Path.Combine(Repo, "RecompOne.Runtime", "WideEdits", $"level_{level:D2}.json")
-        : Path.Combine(AppContext.BaseDirectory, "WideEdits", $"level_{level:D2}.json");
+        : Path.Combine(AppPaths.Root, "WideEdits", $"level_{level:D2}.json");
+
+    /// <summary>The changes built into the game, which a file of the user replaces as a whole:
+    /// without the source code they are the starting point of a level never saved here.</summary>
+    public static string? BuiltInEdits(int level)
+    {
+        if (Repo != null) return null;
+        using var stream = typeof(AppPaths).Assembly.GetManifestResourceStream($"RecompOne.Runtime.WideEdits.level_{level:D2}.json");
+        if (stream == null) return null;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 
     public static IEnumerable<string> LiveFiles(int level) =>
         GameDirs().Select(d => Path.Combine(d, "WideEdits", $"level_{level:D2}.json"));
@@ -60,8 +83,11 @@ static class Env
 }
 
 /// <summary>Camera of a game quick-save slot (same fields as tools state.py).</summary>
-sealed record SaveSlot(string File, string Name, int Level, Vector3 Cam, short[] Matrix, string Zone)
+sealed record SaveSlot(string File, string Label, int Level, Vector3 Cam, short[] Matrix, string Zone, DateTime Time = default)
 {
+    public string Name => Time == default ? Label
+        : $"{Label} ({Time.ToString(T("d MMM HH:mm", "dd/MM HH:mm"), System.Globalization.CultureInfo.InvariantCulture)})";
+
     public static List<SaveSlot> All()
     {
         var slots = new List<SaveSlot>();
@@ -97,8 +123,7 @@ sealed record SaveSlot(string File, string Name, int Level, Vector3 Cam, short[]
             var matrix = new short[9];
             for (int i = 0; i < 9; i++) matrix[i] = S16(0x800577E4u + (uint)i * 2);
             var info = new FileInfo(file);
-            return new SaveSlot(file, $"{Path.GetFileNameWithoutExtension(file)} ({info.LastWriteTime:dd/MM HH:mm})",
-                level, cam, matrix, zone);
+            return new SaveSlot(file, Path.GetFileNameWithoutExtension(file), level, cam, matrix, zone, info.LastWriteTime);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ArgumentOutOfRangeException
             or IndexOutOfRangeException)

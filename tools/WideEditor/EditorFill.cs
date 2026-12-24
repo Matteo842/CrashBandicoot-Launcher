@@ -61,7 +61,8 @@ sealed partial class Editor
             var nt = Vector3.Cross(t.P[1] - t.P[0], t.P[2] - t.P[0]);
             nSum += Vector3.Dot(nt, nBig) >= 0 ? nt : -nt;
         }
-        if (nSum.LengthSquared() < 1) { s.Message = "Il pezzo selezionato non ha una superficie: seleziona del terreno."; return s; }
+        if (nSum.LengthSquared() < 1) { s.Message = T("The selected piece has no surface: select some terrain.",
+            "Il pezzo selezionato non ha una superficie: seleziona del terreno."); return s; }
         var n = Vector3.Normalize(nSum);
         static Vector3 Normal(Vector3[] p)
         {
@@ -93,7 +94,8 @@ sealed partial class Editor
         s.Holes = holes;
         if (holes.Count == 0 && !between)
         {
-            s.Message = "Nessun bordo aperto attorno al pezzo: niente da riempire. Alza \"quanto cercare attorno\" se il buco è più in là.";
+            s.Message = T("No open edge around the piece: nothing to fill. Raise \"search range\" if the hole is farther away.",
+                "Nessun bordo aperto attorno al pezzo: niente da riempire. Alza \"quanto cercare attorno\" se il buco è più in là.");
             return s;
         }
 
@@ -107,14 +109,16 @@ sealed partial class Editor
             foreach (var (a, b) in holes) d = Math.Min(d, SegDist2(t.C, a, b));
             if (d < refD) { refD = d; refT = t; }
         }
-        if (refT == null) { s.Message = "Nel pezzo non c'è un triangolo steso come il terreno da cui prendere la texture."; return s; }
+        if (refT == null) { s.Message = T("The piece has no triangle lying flat like the terrain to take the texture from.",
+            "Nel pezzo non c'è un triangolo steso come il terreno da cui prendere la texture."); return s; }
         if (Vector3.Dot(Normal(refT.P), n) < 0) n = -n;
 
         // Plane coordinates and the texture mapping of the reference triangle, extended.
         var o = refT.C;
         var e1 = refT.P[1] - refT.P[0];
         e1 -= n * Vector3.Dot(e1, n);
-        if (e1.LengthSquared() < 1e-6f) { s.Message = "Triangolo della texture degenere."; return s; }
+        if (e1.LengthSquared() < 1e-6f) { s.Message = T("Degenerate texture triangle.",
+            "Triangolo della texture degenere."); return s; }
         e1 = Vector3.Normalize(e1);
         var e2 = Vector3.Cross(n, e1);
         Vector2 To2(Vector3 p) => new(Vector3.Dot(p - o, e1), Vector3.Dot(p - o, e2));
@@ -126,7 +130,8 @@ sealed partial class Editor
         var w1 = refT.UvF[1] - uv0;
         var w2 = refT.UvF[2] - uv0;
         float detE = d1.X * d2.Y - d2.X * d1.Y, detW = w1.X * w2.Y - w2.X * w1.Y;
-        if (MathF.Abs(detE) < 1e-3f || MathF.Abs(detW) < 1e-3f) { s.Message = "La texture del triangolo vicino al buco è degenere: seleziona un altro pezzo."; return s; }
+        if (MathF.Abs(detE) < 1e-3f || MathF.Abs(detW) < 1e-3f) { s.Message = T("The texture of the triangle next to the hole is degenerate: select another piece.",
+            "La texture del triangolo vicino al buco è degenere: seleziona un altro pezzo."); return s; }
         // uv = uv0 + M (q - q0), M = W E^-1; q = q0 + Mi (uv - uv0), Mi = E W^-1.
         float m00 = (w1.X * d2.Y - w2.X * d1.Y) / detE, m01 = (-w1.X * d2.X + w2.X * d1.X) / detE;
         float m10 = (w1.Y * d2.Y - w2.Y * d1.Y) / detE, m11 = (-w1.Y * d2.X + w2.Y * d1.X) / detE;
@@ -137,7 +142,8 @@ sealed partial class Editor
         var lo = Vector2.Min(refT.UvF[0], Vector2.Min(refT.UvF[1], refT.UvF[2]));
         var hi = Vector2.Max(refT.UvF[0], Vector2.Max(refT.UvF[1], refT.UvF[2]));
         var tile = hi - lo;
-        if (tile.X < 1 || tile.Y < 1) { s.Message = "La texture del pezzo è una riga sola: seleziona un altro pezzo."; return s; }
+        if (tile.X < 1 || tile.Y < 1) { s.Message = T("The texture of this piece is a single line: select another piece.",
+            "La texture del pezzo è una riga sola: seleziona un altro pezzo."); return s; }
         float cellU = new Vector2(i00, i10).Length() * tile.X, cellV = new Vector2(i01, i11).Length() * tile.Y;
         float spacing = Math.Max(16, Math.Min(cellU, cellV));
 
@@ -212,7 +218,8 @@ sealed partial class Editor
             }
         }
         int edgeCount = pts.Count;
-        if (edgeCount > 5000) { s.Message = $"Troppi bordi aperti ({edgeCount} punti): abbassa \"quanto cercare attorno\"."; return s; }
+        if (edgeCount > 5000) { s.Message = T($"Too many open edges ({edgeCount} points): lower \"search range\".",
+            $"Troppi bordi aperti ({edgeCount} punti): abbassa \"quanto cercare attorno\"."); return s; }
 
         var qmin = new Vector2(float.MaxValue);
         var qmax = new Vector2(float.MinValue);
@@ -264,7 +271,8 @@ sealed partial class Editor
                 if (CoveredAt(q, h)) continue;
                 AddPt(q, o + e1 * q.X + e2 * q.Y + n * h, false);
             }
-        if (pts.Count > 9000) { s.Message = $"Buco troppo grande ({pts.Count} punti): abbassa \"quanto cercare attorno\"."; return s; }
+        if (pts.Count > 9000) { s.Message = T($"The hole is too big ({pts.Count} points): lower \"search range\".",
+            $"Buco troppo grande ({pts.Count} punti): abbassa \"quanto cercare attorno\"."); return s; }
 
         // Colour: nearby original corners lying like the piece, own triangles, the selection.
         var col = new List<(Vector3 P, Vector3 Rgb)>(selRgb);
@@ -530,13 +538,17 @@ sealed partial class Editor
             }
             if (made.Count == 0)
             {
-                s.Message = "Tra i pezzi selezionati non trovo un triangolo libero: si toccano già o c'è già qualcosa in mezzo.";
+                s.Message = T("No free triangle found between the selected pieces: they already touch, or something is already "
+                    + "in between.",
+                    "Tra i pezzi selezionati non trovo un triangolo libero: si toccano già o c'è già qualcosa in mezzo.");
                 return s;
             }
             s.Hyps.Add(new TwinHyp
             {
                 Fill = true, Add = made, FillGroup = group,
-                FillNote = $"{acc.Count} triangoli tra i {pieces} pezzi selezionati, texture di {refT.M.Name} poligono {refT.Poly}",
+                FillNote = T($"{acc.Count} triangles between the {pieces} selected pieces, texture of {refT.M.Name} polygon "
+                    + $"{refT.Poly}",
+                    $"{acc.Count} triangoli tra i {pieces} pezzi selezionati, texture di {refT.M.Name} poligono {refT.Poly}"),
             });
             return s;
         }
@@ -689,11 +701,14 @@ sealed partial class Editor
         }
         if (made.Count == 0)
         {
-            s.Message = $"Trovati {holes.Count} bordi aperti ma nessun pezzo da metterci (il buco è già coperto, o è più largo di {maxEdge:0}): "
-                + "alza \"quanto cercare attorno\" o seleziona un pezzo più vicino al buco.";
+            s.Message = T($"Found {holes.Count} open edges but no piece to put there (the hole is already covered, or "
+                + $"wider than {maxEdge:0}): raise \"search range\" or select a piece closer to the hole.",
+                $"Trovati {holes.Count} bordi aperti ma nessun pezzo da metterci (il buco è già coperto, o è più largo di {maxEdge:0}): "
+                + "alza \"quanto cercare attorno\" o seleziona un pezzo più vicino al buco.");
             return s;
         }
-        s.Hyps.Add(new TwinHyp { Fill = true, Add = made, FillGroup = group, FillNote = $"texture di {refT.M.Name} poligono {refT.Poly}, cella {cellU:0}x{cellV:0}" });
+        s.Hyps.Add(new TwinHyp { Fill = true, Add = made, FillGroup = group, FillNote = T($"texture of {refT.M.Name} polygon {refT.Poly}, cell {cellU:0}x{cellV:0}",
+            $"texture di {refT.M.Name} poligono {refT.Poly}, cella {cellU:0}x{cellV:0}") });
         return s;
     }
 

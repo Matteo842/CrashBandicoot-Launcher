@@ -41,7 +41,7 @@ sealed partial class Editor
                     s.Points.Add((z, p, i));
         if (s.Points.Count == 0)
         {
-            Say("Questo livello non ha percorsi camera.");
+            Say(T("This level has no camera paths.", "Questo livello non ha percorsi camera."));
             return;
         }
         // As the game draws it: switched-off pieces are not there and hide nothing.
@@ -78,11 +78,12 @@ sealed partial class Editor
         var vp = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(vp.GetCenter(), ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(new Vector2(420 * _ui, 0));
-        ImGui.Begin("Mai visti dalla camera", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse
+        ImGui.Begin(W("Never seen by the camera", "Mai visti dalla camera"), ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings);
-        ImGui.TextWrapped("Guardo il livello da ogni punto di ogni percorso camera...");
+        ImGui.TextWrapped(T("Looking at the level from every point of every camera path...",
+            "Guardo il livello da ogni punto di ogni percorso camera..."));
         ImGui.ProgressBar((float)s.Done / s.Points.Count, new Vector2(-1, 0), $"{s.Done} / {s.Points.Count}");
-        if (ImGui.Button("Annulla")) cancel = true;
+        if (ImGui.Button(W("Cancel", "Annulla"))) cancel = true;
         ImGui.End();
 
         if (cancel) EndSweep(false);
@@ -106,7 +107,7 @@ sealed partial class Editor
         _showOff = s.ShowOff;
         if (!select)
         {
-            Say("Controllo annullato.");
+            Say(T("Check canceled.", "Controllo annullato."));
             return;
         }
 
@@ -143,7 +144,9 @@ sealed partial class Editor
             mine++;
         }
         Say(autos + mine == 0
-            ? "Tutto quello che non è originale si vede da almeno un punto camera."
-            : $"Mai visti: {autos} automatici e {mine} tuoi, ora selezionati. Canc per eliminarli.");
+            ? T("Everything that is not original is seen from at least one camera point.",
+                "Tutto quello che non è originale si vede da almeno un punto camera.")
+            : T($"Never seen: {autos} automatic and {mine} of yours, now selected. Del deletes them.",
+                $"Mai visti: {autos} automatici e {mine} tuoi, ora selezionati. Canc per eliminarli."));
     }
 }

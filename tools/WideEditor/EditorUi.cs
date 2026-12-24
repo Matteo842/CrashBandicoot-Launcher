@@ -42,14 +42,20 @@ sealed partial class Editor
         ImGui.SetNextWindowSize(io.DisplaySize);
         ImGui.Begin("##pick", Fixed | ImGuiWindowFlags.NoTitleBar);
         ImGui.SetWindowFontScale(1.6f);
-        ImGui.Text("Crash Bandicoot - Editor 16:9");
+        ImGui.Text(App.Title);
         ImGui.SetWindowFontScale(1);
         TextSizeButtons();
-        ImGui.TextDisabled("Scegli un livello. Le modifiche finiscono in RecompOne.Runtime/WideEdits e nel gioco compilato.");
+        ImGui.SameLine(0, 40 * S);
+        LanguageButtons();
+        ImGui.TextDisabled(Env.Repo != null
+            ? T("Choose a level. Changes go to RecompOne.Runtime/WideEdits and to the built game.",
+                "Scegli un livello. Le modifiche finiscono in RecompOne.Runtime/WideEdits e nel gioco compilato.")
+            : T("Choose a level. Your changes are saved in the WideEdits folder next to the game.",
+                "Scegli un livello. Le modifiche finiscono nella cartella WideEdits accanto al gioco."));
         ImGui.Separator();
-        ImGui.Text($"Disco: {_discPath ?? "(nessuno)"}");
+        ImGui.Text(T($"Disc: {_discPath ?? "(none)"}", $"Disco: {_discPath ?? "(nessuno)"}"));
         ImGui.SameLine();
-        if (ImGui.Button("Scegli disco..."))
+        if (ImGui.Button(W("Choose disc...", "Scegli disco...")))
         {
             var result = Dialog.FileOpen("cue,chd,bin");
             if (result.IsOk)
@@ -60,17 +66,16 @@ sealed partial class Editor
             }
         }
         if (_discError != null) ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), _discError);
-        if (Env.Repo == null)
-            ImGui.TextColored(new Vector4(1, 0.8f, 0.3f, 1), "Cartella del progetto non trovata: salvo accanto all'editor.");
         ImGui.Spacing();
 
         if (_slots.Count > 0)
         {
-            ImGui.SeparatorText("Apri da un salvataggio rapido del gioco (camera esatta)");
+            ImGui.SeparatorText(T("Open from a game quick save (exact camera)",
+                "Apri da un salvataggio rapido del gioco (camera esatta)"));
             foreach (var slot in _slots)
             {
                 var level = _levels.FirstOrDefault(l => l.Id == slot.Level);
-                string label = $"{slot.Name}  -  {(level.Name ?? $"livello {slot.Level}")}##{slot.File}";
+                string label = $"{slot.Name}  -  {level.Name ?? T($"level {slot.Level}", $"livello {slot.Level}")}###{slot.File}";
                 ImGui.BeginDisabled(_disc == null || level.Name == null);
                 if (ImGui.Button(label)) StartLoad(slot.Level, level.Name!, slot);
                 ImGui.EndDisabled();
@@ -79,7 +84,7 @@ sealed partial class Editor
             ImGui.NewLine();
         }
 
-        ImGui.SeparatorText("Livelli");
+        ImGui.SeparatorText(T("Levels", "Livelli"));
         ImGui.BeginDisabled(_disc == null);
         float width = ImGui.GetContentRegionAvail().X;
         int columns = Math.Max(1, (int)(width / (290 * S)));
@@ -106,8 +111,9 @@ sealed partial class Editor
         ImGui.SetNextWindowPos(io.DisplaySize / 2, ImGuiCond.Always, new Vector2(0.5f));
         ImGui.Begin("##loading", Fixed | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize);
         string dots = new('.', 1 + (int)(_time * 3) % 3);
-        ImGui.Text($"Carico {_loadingName}{dots}");
-        ImGui.TextDisabled("Leggo il disco e calcolo le riparazioni automatiche del gioco.");
+        ImGui.Text(T($"Loading {_loadingName}{dots}", $"Carico {_loadingName}{dots}"));
+        ImGui.TextDisabled(T("Reading the disc and computing the game's automatic repairs.",
+            "Leggo il disco e calcolo le riparazioni automatiche del gioco."));
         ImGui.End();
     }
 
@@ -141,13 +147,13 @@ sealed partial class Editor
 
     static string ToolName(Tool tool) => tool switch
     {
-        Tool.Select => "Seleziona / sposta",
-        Tool.Vertex => "Muovi vertici",
-        Tool.Quad => "Nuovo quad",
-        Tool.Triangle => "Nuovo triangolo",
-        Tool.Eyedropper => "Contagocce",
-        Tool.Sculpt => "Scolpisci terreno",
-        Tool.Bridge => "Ponte",
+        Tool.Select => T("Select / move", "Seleziona / sposta"),
+        Tool.Vertex => T("Move vertices", "Muovi vertici"),
+        Tool.Quad => T("New quad", "Nuovo quad"),
+        Tool.Triangle => T("New triangle", "Nuovo triangolo"),
+        Tool.Eyedropper => T("Eyedropper", "Contagocce"),
+        Tool.Sculpt => T("Sculpt terrain", "Scolpisci terreno"),
+        Tool.Bridge => T("Bridge", "Ponte"),
         _ => "",
     };
 
@@ -170,58 +176,59 @@ sealed partial class Editor
         _menuHeight = ImGui.GetWindowHeight();
         if (ImGui.BeginMenu("File"))
         {
-            if (ImGui.MenuItem("Cambia livello...")) AskLeave();
-            if (ImGui.MenuItem("Salva", "Ctrl+S")) Save();
+            if (ImGui.MenuItem(W("Change level...", "Cambia livello..."))) AskLeave();
+            if (ImGui.MenuItem(W("Save", "Salva"), "Ctrl+S")) Save();
             ImGui.EndMenu();
         }
-        if (ImGui.BeginMenu("Modifica"))
+        if (ImGui.BeginMenu(W("Edit", "Modifica")))
         {
-            if (ImGui.MenuItem("Annulla", "Ctrl+Z", false, _undo.Count > 0)) Undo();
-            if (ImGui.MenuItem("Ripeti", "Ctrl+Y", false, _redo.Count > 0)) Redo();
+            if (ImGui.MenuItem(W("Undo", "Annulla"), "Ctrl+Z", false, _undo.Count > 0)) Undo();
+            if (ImGui.MenuItem(W("Redo", "Ripeti"), "Ctrl+Y", false, _redo.Count > 0)) Redo();
             ImGui.Separator();
             bool any = _sel.Count > 0;
-            if (ImGui.MenuItem("Copia come miei / duplica", "Ctrl+D", false, any)) CopyAsMine(false);
-            if (ImGui.MenuItem("Elimina", "Canc", false, any)) DeleteSelection();
+            if (ImGui.MenuItem(W("Copy as mine / duplicate", "Copia come miei / duplica"), "Ctrl+D", false, any)) CopyAsMine(false);
+            if (ImGui.MenuItem(W("Delete", "Elimina"), T("Del", "Canc"), false, any)) DeleteSelection();
             ImGui.EndMenu();
         }
-        if (ImGui.BeginMenu("Selezione"))
+        if (ImGui.BeginMenu(W("Selection", "Selezione")))
         {
             bool any = _sel.Count > 0;
-            if (ImGui.MenuItem("Deseleziona", null, false, any)) _sel.Clear();
-            if (ImGui.MenuItem("Inquadra", "F", false, any)) FrameSelection();
-            if (ImGui.MenuItem("Seleziona collegati", "L", false, any)) SelectLinked();
-            if (ImGui.MenuItem("Mai visti dalla camera...")) StartSweep();
-            ImGui.SeparatorText("Selezionabili");
-            ImGui.MenuItem("Originali", null, ref _pickRetail);
-            ImGui.MenuItem("Automatici", null, ref _pickAuto);
-            ImGui.MenuItem("Miei", null, ref _pickUser);
-            ImGui.MenuItem("Rettangolo attraverso", null, ref _boxThrough);
+            if (ImGui.MenuItem(W("Deselect", "Deseleziona"), null, false, any)) _sel.Clear();
+            if (ImGui.MenuItem(W("Frame selection", "Inquadra"), "F", false, any)) FrameSelection();
+            if (ImGui.MenuItem(W("Select linked", "Seleziona collegati"), "L", false, any)) SelectLinked();
+            if (ImGui.MenuItem(W("Never seen by the camera...", "Mai visti dalla camera..."))) StartSweep();
+            ImGui.SeparatorText(T("Selectable", "Selezionabili"));
+            ImGui.MenuItem(W("Originals", "Originali"), null, ref _pickRetail);
+            ImGui.MenuItem(W("Automatic", "Automatici"), null, ref _pickAuto);
+            ImGui.MenuItem(W("Mine", "Miei"), null, ref _pickUser);
+            ImGui.MenuItem(W("Box select through", "Rettangolo attraverso"), null, ref _boxThrough);
             ImGui.EndMenu();
         }
-        if (ImGui.BeginMenu("Vista"))
+        if (ImGui.BeginMenu(W("View", "Vista")))
         {
-            if (ImGui.MenuItem("Come nel gioco", null, _gameView)) _gameView = true;
-            if (ImGui.MenuItem("Tutto ovunque", null, !_gameView)) _gameView = false;
+            if (ImGui.MenuItem(W("As in the game", "Come nel gioco"), null, _gameView)) _gameView = true;
+            if (ImGui.MenuItem(W("Everything everywhere", "Tutto ovunque"), null, !_gameView)) _gameView = false;
             ImGui.Separator();
-            ImGui.MenuItem("Buchi in magenta", null, ref _void);
-            ImGui.MenuItem("Fil di ferro", null, ref _wire);
-            if (_gameView) ImGui.MenuItem("Mie anche al centro (a griglia)", null, ref _ghostCore);
-            else ImGui.MenuItem("Segna in rosso i nascosti nelle bande", null, ref _markHidden);
-            ImGui.MenuItem("Riparazioni automatiche", null, ref _showAuto);
-            if (ImGui.MenuItem("Eliminati (rossi)", null, ref _showOff)) _autoDirty = _retailDirty = true;
-            ImGui.MenuItem("Mie", null, ref _showUser);
-            ImGui.MenuItem("Colora automatiche (azzurro)", null, ref _tintAuto);
-            ImGui.MenuItem("Colora mie (verde)", null, ref _tintUser);
-            ImGui.MenuItem("Tutto il livello (non solo zona + vicine)", null, ref _allMeshes);
-            ImGui.MenuItem("Senza ombre (luce piena)", null, ref _flatLight);
+            ImGui.MenuItem(W("Holes in magenta", "Buchi in magenta"), null, ref _void);
+            ImGui.MenuItem(W("Wireframe", "Fil di ferro"), null, ref _wire);
+            if (_gameView) ImGui.MenuItem(W("Mine in the center too (checkered)", "Mie anche al centro (a griglia)"), null, ref _ghostCore);
+            else ImGui.MenuItem(W("Mark in red those hidden in the bands", "Segna in rosso i nascosti nelle bande"), null, ref _markHidden);
+            ImGui.MenuItem(W("Automatic repairs", "Riparazioni automatiche"), null, ref _showAuto);
+            if (ImGui.MenuItem(W("Deleted (red)", "Eliminati (rossi)"), null, ref _showOff)) _autoDirty = _retailDirty = true;
+            ImGui.MenuItem(W("Mine", "Mie"), null, ref _showUser);
+            ImGui.MenuItem(W("Tint automatic (light blue)", "Colora automatiche (azzurro)"), null, ref _tintAuto);
+            ImGui.MenuItem(W("Tint mine (green)", "Colora mie (verde)"), null, ref _tintUser);
+            ImGui.MenuItem(W("Whole level (not only zone + neighbors)", "Tutto il livello (non solo zona + vicine)"), null, ref _allMeshes);
+            ImGui.MenuItem(W("No shading (full light)", "Senza ombre (luce piena)"), null, ref _flatLight);
             ImGui.Separator();
-            if (ImGui.MenuItem("Testo più grande", null, false, _text < 2f)) _text = Math.Min(2f, _text + 0.1f);
-            if (ImGui.MenuItem("Testo più piccolo", null, false, _text > 0.7f)) _text = Math.Max(0.7f, _text - 0.1f);
+            if (ImGui.MenuItem(W("Larger text", "Testo più grande"), null, false, _text < 2f)) _text = Math.Min(2f, _text + 0.1f);
+            if (ImGui.MenuItem(W("Smaller text", "Testo più piccolo"), null, false, _text > 0.7f)) _text = Math.Max(0.7f, _text - 0.1f);
             ImGui.EndMenu();
         }
-        if (ImGui.BeginMenu("Aiuto"))
+        LanguageMenu();
+        if (ImGui.BeginMenu(W("Help", "Aiuto")))
         {
-            if (ImGui.MenuItem("Comandi e scorciatoie")) _showHelp = true;
+            if (ImGui.MenuItem(W("Controls and shortcuts", "Comandi e scorciatoie"))) _showHelp = true;
             ImGui.EndMenu();
         }
         string title = $"{L!.Id} - {L.Name}{(_dirty ? "  *" : "")}";
@@ -241,36 +248,43 @@ sealed partial class Editor
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(3 * S, 4 * S));
         ImGui.Begin("##options", Fixed | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
 
-        if (IconButton(Icon.Levels, "Cambia livello")) AskLeave();
+        if (IconButton(Icon.Levels, W("Change level", "Cambia livello"))) AskLeave();
         ImGui.SameLine();
-        if (IconButton(Icon.Save, _dirty ? "Salva (Ctrl+S): ci sono modifiche" : "Salva (Ctrl+S)", null, _dirty)) Save();
+        if (IconButton(Icon.Save, _dirty ? W("Save (Ctrl+S): there are changes", "Salva (Ctrl+S): ci sono modifiche") : W("Save (Ctrl+S)", "Salva (Ctrl+S)"), null, _dirty)) Save();
         BarDivider();
         ImGui.BeginDisabled(_undo.Count == 0);
-        if (IconButton(Icon.Undo, "Annulla (Ctrl+Z)")) Undo();
+        if (IconButton(Icon.Undo, W("Undo (Ctrl+Z)", "Annulla (Ctrl+Z)"))) Undo();
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.BeginDisabled(_redo.Count == 0);
-        if (IconButton(Icon.Redo, "Ripeti (Ctrl+Y)")) Redo();
+        if (IconButton(Icon.Redo, W("Redo (Ctrl+Y)", "Ripeti (Ctrl+Y)"))) Redo();
         ImGui.EndDisabled();
         BarDivider();
 
-        IconToggle(Icon.Snap, "Aggancia ai vertici", ref _snapVerts, "I punti e le cose trascinate si attaccano ai vertici vicini.");
+        IconToggle(Icon.Snap, W("Snap to vertices", "Aggancia ai vertici"), ref _snapVerts, T("Points and dragged things stick to nearby vertices.",
+            "I punti e le cose trascinate si attaccano ai vertici vicini."));
         ImGui.SameLine();
-        IconToggle(Icon.Weld, "Muovi insieme i vertici uniti", ref _weld, "Trascinando un vertice si muovono anche quelli attaccati.");
+        IconToggle(Icon.Weld, W("Move welded vertices together", "Muovi insieme i vertici uniti"), ref _weld, T("Dragging a vertex also moves the ones attached to it.",
+            "Trascinando un vertice si muovono anche quelli attaccati."));
         ImGui.SameLine();
-        IconLabel(Icon.Grid, "Griglia: passo dello spostamento (0 = libero)");
+        IconLabel(Icon.Grid, T("Grid: move step (0 = free)", "Griglia: passo dello spostamento (0 = libero)"));
         ImGui.SetNextItemWidth(64 * S);
         ImGui.DragFloat("##grid", ref _grid, 1, 0, 2000, "%.0f");
         BarDivider();
 
-        IconToggle(Icon.Original, "Selezionabili: originali", ref _pickRetail, "La scena del gioco.");
+        IconToggle(Icon.Original, W("Selectable: originals", "Selezionabili: originali"), ref _pickRetail, T("The game's scene.",
+            "La scena del gioco."));
         ImGui.SameLine();
-        IconToggle(Icon.Auto, "Selezionabili: automatici", ref _pickAuto, "Le riparazioni automatiche 16:9.");
+        IconToggle(Icon.Auto, W("Selectable: automatic", "Selezionabili: automatici"), ref _pickAuto, T("The automatic 16:9 repairs.",
+            "Le riparazioni automatiche 16:9."));
         ImGui.SameLine();
-        IconToggle(Icon.Mine, "Selezionabili: miei", ref _pickUser, "I triangoli fatti da te.");
+        IconToggle(Icon.Mine, W("Selectable: mine", "Selezionabili: miei"), ref _pickUser, T("The triangles you made.",
+            "I triangoli fatti da te."));
         ImGui.SameLine();
-        IconToggle(Icon.Through, "Rettangolo attraverso", ref _boxThrough,
-            "Il rettangolo prende anche i triangoli nascosti dietro altri (conta il centro del triangolo).\nUtile per ripulire strati di automatici uno sopra l'altro.");
+        IconToggle(Icon.Through, W("Box select through", "Rettangolo attraverso"), ref _boxThrough,
+            T("The box also takes triangles hidden behind others (the triangle's center counts).\nUseful "
+                + "to clean up layers of automatic ones on top of each other.",
+                "Il rettangolo prende anche i triangoli nascosti dietro altri (conta il centro del triangolo).\nUtile per ripulire strati di automatici uno sopra l'altro."));
         BarDivider();
 
         ImGui.AlignTextToFramePadding();
@@ -282,42 +296,50 @@ sealed partial class Editor
                 GizmoOptions();
                 break;
             case Tool.Vertex:
-                ImGui.TextDisabled("Trascina un pallino giallo: il vertice si aggancia ai vertici vicini.");
+                ImGui.TextDisabled(T("Drag a yellow dot: the vertex snaps to nearby vertices.",
+                    "Trascina un pallino giallo: il vertice si aggancia ai vertici vicini."));
                 break;
             case Tool.Quad or Tool.Triangle:
-                ImGui.Text($"Punti {_points.Count}/{(_tool == Tool.Quad ? 4 : 3)}");
+                ImGui.Text(T($"Points {_points.Count}/{(_tool == Tool.Quad ? 4 : 3)}",
+                    $"Punti {_points.Count}/{(_tool == Tool.Quad ? 4 : 3)}"));
                 ImGui.SameLine();
                 ImGui.BeginDisabled(_points.Count == 0);
-                if (IconButton(Icon.Close, "Annulla punti (Esc)")) _points.Clear();
+                if (IconButton(Icon.Close, W("Cancel points (Esc)", "Annulla punti (Esc)"))) _points.Clear();
                 ImGui.EndDisabled();
                 ImGui.SameLine();
                 NewDepthOptions();
                 break;
             case Tool.Eyedropper:
-                ImGui.TextColored(new Vector4(1, 0.9f, 0.3f, 1), "Clic su un triangolo per prendere la texture");
+                ImGui.TextColored(new Vector4(1, 0.9f, 0.3f, 1), T("Click a triangle to pick its texture",
+                    "Clic su un triangolo per prendere la texture"));
                 break;
             case Tool.Sculpt:
-                ImGui.TextDisabled("Ctrl: al contrario. Shift: liscia. Ctrl+rotella: raggio. Opzioni nel pannello a destra.");
+                ImGui.TextDisabled(T("Ctrl: invert. Shift: smooth. Ctrl+wheel: radius. Options in the panel on the right.",
+                    "Ctrl: al contrario. Shift: liscia. Ctrl+rotella: raggio. Opzioni nel pannello a destra."));
                 break;
             case Tool.Bridge:
-                ImGui.TextDisabled(_bridgeSide == 0 ? $"Lato A: {_bridgePts[0].Count} vertici" : $"Lato B: {_bridgePts[1].Count} vertici");
+                ImGui.TextDisabled(_bridgeSide == 0 ? T($"Side A: {_bridgePts[0].Count} vertices",
+                    $"Lato A: {_bridgePts[0].Count} vertici") : T($"Side B: {_bridgePts[1].Count} vertices",
+                    $"Lato B: {_bridgePts[1].Count} vertici"));
                 ImGui.SameLine();
                 NewDepthOptions();
                 break;
         }
 
         ImGui.SameLine(io.DisplaySize.X - ImGui.GetFrameHeight() - 8 * S);
-        if (IconButton(Icon.Help, "Comandi e scorciatoie", null, _showHelp)) _showHelp = !_showHelp;
+        if (IconButton(Icon.Help, W("Controls and shortcuts", "Comandi e scorciatoie"), null, _showHelp)) _showHelp = !_showHelp;
         ImGui.End();
         ImGui.PopStyleVar(2);
     }
 
     void NewDepthOptions()
     {
-        if (IconButton(Icon.Depth, "Nuovi triangoli: vera profondità", "Davanti o dietro come un oggetto vero della scena.", !_newBehind))
+        if (IconButton(Icon.Depth, W("New triangles: true depth", "Nuovi triangoli: vera profondità"), T("In front or behind like a real object of the scene.",
+            "Davanti o dietro come un oggetto vero della scena."), !_newBehind))
             _newBehind = false;
         ImGui.SameLine();
-        if (IconButton(Icon.Behind, "Nuovi triangoli: dietro la scena", "Disegnati dietro a tutto: tappano solo i buchi.", _newBehind))
+        if (IconButton(Icon.Behind, W("New triangles: behind the scene", "Nuovi triangoli: dietro la scena"), T("Drawn behind everything: they only fill holes.",
+            "Disegnati dietro a tutto: tappano solo i buchi."), _newBehind))
             _newBehind = true;
         ImGui.SameLine();
     }
@@ -333,14 +355,30 @@ sealed partial class Editor
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(4 * S, 4 * S));
         ImGui.Begin("##tools", Fixed | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         float side = ToolWidth - 2 * pad;
-        ToolButton(Tool.Select, side, "Clic: un triangolo. Doppio clic: tutto il pezzo. Trascina nel vuoto: selezione a rettangolo.\nCtrl+clic: aggiunge o toglie un pezzo. Shift+clic: aggiunge. Alt+clic: tutto il pezzo.\nRettangolo con Shift o Ctrl: aggiunge, con Alt: toglie.\nTrascina le frecce (X rossa, Y verde, Z blu), i quadratini (piani) o il quadrato centrale.\nW sposta, E ruota, R scala. Alt+trascina: sposta una copia.");
-        ToolButton(Tool.Vertex, side, "Trascina un pallino giallo: il vertice si aggancia ai vertici vicini.");
-        ToolButton(Tool.Quad, side, "4 clic sui vertici (si agganciano) in giro: crea un quadrilatero con la texture del pennello.\nIl pallino arancione mostra dove va il punto. Nel vuoto il punto resta sul piano dei punti già messi; Shift+clic: sempre sul piano.");
-        ToolButton(Tool.Triangle, side, "3 clic: crea un triangolo con la texture del pennello, mappata come il triangolo d'origine.");
-        if (IconButton(Icon.Eyedropper, "Contagocce texture", "Poi clic su un triangolo: la sua texture diventa il pennello.", _tool == Tool.Eyedropper, side))
+        ToolButton(Tool.Select, side, T("Click: one triangle. Double-click: the whole piece. Drag on empty space: box selection.\nCtrl+click: "
+            + "adds or removes a piece. Shift+click: adds. Alt+click: the whole piece.\nBox with Shift or "
+            + "Ctrl: adds, with Alt: removes.\nDrag the arrows (X red, Y green, Z blue), the small squares "
+            + "(planes) or the center square.\nW moves, E rotates, R scales. Alt+drag: moves a copy.",
+            "Clic: un triangolo. Doppio clic: tutto il pezzo. Trascina nel vuoto: selezione a rettangolo.\nCtrl+clic: aggiunge o toglie un pezzo. Shift+clic: aggiunge. Alt+clic: tutto il pezzo.\nRettangolo con Shift o Ctrl: aggiunge, con Alt: toglie.\nTrascina le frecce (X rossa, Y verde, Z blu), i quadratini (piani) o il quadrato centrale.\nW sposta, E ruota, R scala. Alt+trascina: sposta una copia."));
+        ToolButton(Tool.Vertex, side, T("Drag a yellow dot: the vertex snaps to nearby vertices.",
+            "Trascina un pallino giallo: il vertice si aggancia ai vertici vicini."));
+        ToolButton(Tool.Quad, side, T("4 clicks on vertices (they snap) going around: makes a quad with the brush texture.\nThe "
+            + "orange dot shows where the point goes. On empty space the point stays on the plane of the "
+            + "points already placed; Shift+click: always on the plane.",
+            "4 clic sui vertici (si agganciano) in giro: crea un quadrilatero con la texture del pennello.\nIl pallino arancione mostra dove va il punto. Nel vuoto il punto resta sul piano dei punti già messi; Shift+clic: sempre sul piano."));
+        ToolButton(Tool.Triangle, side, T("3 clicks: makes a triangle with the brush texture, mapped like the source triangle.",
+            "3 clic: crea un triangolo con la texture del pennello, mappata come il triangolo d'origine."));
+        if (IconButton(Icon.Eyedropper, W("Texture eyedropper", "Contagocce texture"), T("Then click a triangle: its texture becomes the brush.",
+            "Poi clic su un triangolo: la sua texture diventa il pennello."), _tool == Tool.Eyedropper, side))
             StartEyedropper();
-        ToolButton(Tool.Sculpt, side, "Tieni premuto e passa sui tuoi triangoli: li alza, abbassa, liscia o appiattisce (solo in altezza).\nGli automatici toccati diventano tuoi (si può spegnere nel pannello Strumento).\nCtrl: al contrario. Shift: liscia. Ctrl+rotella: raggio del pennello.");
-        ToolButton(Tool.Bridge, side, "Collega due bordi con un pezzo di terreno nuovo.\nClic sui vertici del primo bordo in fila, Invio, clic sui vertici dell'altro bordo, Invio.\nBackspace toglie l'ultimo punto, Esc ricomincia.");
+        ToolButton(Tool.Sculpt, side, T("Hold and move over your triangles: raises, lowers, smooths or flattens them (height only).\nTouched "
+            + "automatic ones become yours (you can turn this off in the Tool panel).\nCtrl: invert. Shift: "
+            + "smooth. Ctrl+wheel: brush radius.",
+            "Tieni premuto e passa sui tuoi triangoli: li alza, abbassa, liscia o appiattisce (solo in altezza).\nGli automatici toccati diventano tuoi (si può spegnere nel pannello Strumento).\nCtrl: al contrario. Shift: liscia. Ctrl+rotella: raggio del pennello."));
+        ToolButton(Tool.Bridge, side, T("Connects two edges with a new piece of terrain.\nClick the vertices of the first edge in "
+            + "a row, Enter, click the vertices of the other edge, Enter.\nBackspace removes the last point, "
+            + "Esc starts over.",
+            "Collega due bordi con un pezzo di terreno nuovo.\nClic sui vertici del primo bordo in fila, Invio, clic sui vertici dell'altro bordo, Invio.\nBackspace toglie l'ultimo punto, Esc ricomincia."));
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
@@ -351,7 +389,7 @@ sealed partial class Editor
 
     void ToolButton(Tool tool, float side, string help)
     {
-        if (IconButton(ToolIcon(tool), ToolName(tool), help, _tool == tool, side))
+        if (IconButton(ToolIcon(tool), $"{ToolName(tool)}###{tool}", help, _tool == tool, side))
         {
             _tool = tool;
             _points.Clear();
@@ -382,14 +420,15 @@ sealed partial class Editor
         if (ImGui.IsItemClicked()) StartEyedropper();
         if (!ImGui.IsItemHovered()) return;
         ImGui.BeginTooltip();
-        ImGui.Text("Pennello (texture)");
+        ImGui.Text(T("Brush (texture)", "Pennello (texture)"));
         if (_brush != null)
         {
             ImGui.Image((IntPtr)_brushThumb, new Vector2(128 * S));
-            ImGui.TextDisabled($"mesh {_brush.Mesh}  poligono {_brush.Poly}");
+            ImGui.TextDisabled(T($"mesh {_brush.Mesh}  polygon {_brush.Poly}",
+                $"mesh {_brush.Mesh}  poligono {_brush.Poly}"));
         }
-        else ImGui.TextDisabled("Nessuno.");
-        ImGui.TextDisabled("Clic: contagocce.");
+        else ImGui.TextDisabled(T("None.", "Nessuno."));
+        ImGui.TextDisabled(T("Click: eyedropper.", "Clic: contagocce."));
         ImGui.EndTooltip();
     }
 
@@ -399,16 +438,21 @@ sealed partial class Editor
         var io = ImGui.GetIO();
         ImGui.SetNextWindowPos(io.DisplaySize / 2, ImGuiCond.Appearing, new Vector2(0.5f));
         ImGui.SetNextWindowSize(new Vector2(560 * S, 0), ImGuiCond.Appearing);
-        if (ImGui.Begin("Comandi e scorciatoie", ref _showHelp, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings))
+        if (ImGui.Begin(W("Controls and shortcuts", "Comandi e scorciatoie"), ref _showHelp, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings))
         {
             string[] lines =
             [
-                "Tasto destro: menu. Tasto destro trascinato: guarda intorno (con W A S D Q E vola, Shift veloce).",
-                "Rotella: avanti/indietro verso il mouse. Tasto centrale trascinato: sposta la vista.",
-                "W / E / R: sposta / ruota / scala. T: sposta + ruota.",
-                "Ctrl+Z annulla, Ctrl+Y ripeti, Ctrl+S salva, Ctrl+D copia.",
-                "Canc elimina, F inquadra, L seleziona collegati, Esc annulla.",
-                "Passa il mouse su un'icona per sapere cosa fa.",
+                T("Right-click: menu. Right-drag: look around (with W A S D Q E to fly, Shift fast).",
+                    "Tasto destro: menu. Tasto destro trascinato: guarda intorno (con W A S D Q E vola, Shift veloce)."),
+                T("Wheel: forward/back toward the mouse. Middle-drag: pan the view.",
+                    "Rotella: avanti/indietro verso il mouse. Tasto centrale trascinato: sposta la vista."),
+                T("W / E / R: move / rotate / scale. T: move + rotate.",
+                    "W / E / R: sposta / ruota / scala. T: sposta + ruota."),
+                T("Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save, Ctrl+D copy.",
+                    "Ctrl+Z annulla, Ctrl+Y ripeti, Ctrl+S salva, Ctrl+D copia."),
+                T("Del deletes, F frames the selection, L selects linked, Esc cancels.",
+                    "Canc elimina, F inquadra, L seleziona collegati, Esc annulla."),
+                T("Hover over an icon to see what it does.", "Passa il mouse su un'icona per sapere cosa fa."),
             ];
             foreach (var line in lines)
             {
@@ -425,7 +469,35 @@ sealed partial class Editor
         ImGui.SameLine();
         if (ImGui.Button("A+")) _text = Math.Min(2f, _text + 0.1f);
         ImGui.SameLine();
-        ImGui.TextDisabled("dimensione testo");
+        ImGui.TextDisabled(T("text size", "dimensione testo"));
+    }
+
+    static readonly (string Code, string Name)[] Languages = [(Lang.English, "English"), (Lang.Italian, "Italiano")];
+
+    /// <summary>Each language is written in itself, so it can be found from the other one.</summary>
+    void LanguageButtons()
+    {
+        foreach (var (code, name) in Languages)
+        {
+            if (ImGui.RadioButton(name, Code == code)) SetLanguage(code);
+            ImGui.SameLine();
+        }
+        ImGui.NewLine();
+    }
+
+    void LanguageMenu()
+    {
+        if (!ImGui.BeginMenu(W("Language", "Lingua"))) return;
+        foreach (var (code, name) in Languages)
+            if (ImGui.MenuItem(name, null, Code == code)) SetLanguage(code);
+        ImGui.EndMenu();
+    }
+
+    void SetLanguage(string code)
+    {
+        Use(code);
+        _prefs.Language = code;
+        _window.Title = App.Title;
     }
 
     void RightPanel(ImGuiIOPtr io)
@@ -433,68 +505,88 @@ sealed partial class Editor
         ImGui.SetNextWindowPos(new Vector2(io.DisplaySize.X - RightWidth, TopHeight));
         ImGui.SetNextWindowSize(new Vector2(RightWidth, io.DisplaySize.Y - TopHeight - StatusHeight));
         ImGui.Begin("##panels", Fixed | ImGuiWindowFlags.NoTitleBar);
-        if ((_tool is Tool.Sculpt or Tool.Bridge) && PanelHeader(ToolIcon(_tool), $"Strumento: {ToolName(_tool)}"))
+        if ((_tool is Tool.Sculpt or Tool.Bridge) && PanelHeader(ToolIcon(_tool), $"{T("Tool", "Strumento")}: {ToolName(_tool)}###tool{_tool}"))
         {
             if (_tool == Tool.Sculpt) SculptPanel();
             else BridgeToolPanel();
         }
-        if (PanelHeader(Icon.Eye, "Vista")) ViewSection();
+        if (PanelHeader(Icon.Eye, W("View", "Vista"))) ViewSection();
         if (PanelHeader(Icon.Camera, "Camera")) CameraSection();
-        if (PanelHeader(Icon.Select, "Selezione")) SelectionSection();
-        if (PanelHeader(Icon.Trash, "Nascosti e disattivati", false)) HiddenSection();
+        if (PanelHeader(Icon.Select, W("Selection", "Selezione"))) SelectionSection();
+        if (PanelHeader(Icon.Trash, W("Hidden and switched off", "Nascosti e disattivati"), false)) HiddenSection();
         ImGui.End();
     }
 
     void ViewSection()
     {
-        if (IconButton(Icon.GameView, "Come nel gioco",
-                "Centro 4:3: solo la scena originale. Bande laterali: scena + riparazioni + tue modifiche, come le disegna il gioco.", _gameView))
+        if (IconButton(Icon.GameView, W("As in the game", "Come nel gioco"),
+                T("4:3 center: only the original scene. Side bands: scene + repairs + your changes, drawn like "
+                    + "the game does.",
+                    "Centro 4:3: solo la scena originale. Bande laterali: scena + riparazioni + tue modifiche, come le disegna il gioco."), _gameView))
             _gameView = true;
         ImGui.SameLine();
-        if (IconButton(Icon.AllView, "Tutto ovunque", "Mostra tutto anche al centro. I poligoni nascosti appaiono rossi.", !_gameView))
+        if (IconButton(Icon.AllView, W("Everything everywhere", "Tutto ovunque"), T("Shows everything in the center too. Hidden polygons appear red.",
+            "Mostra tutto anche al centro. I poligoni nascosti appaiono rossi."), !_gameView))
             _gameView = false;
         BarDivider();
-        IconToggle(Icon.Holes, "Buchi in magenta", ref _void, "Magenta dove non viene disegnato niente.");
+        IconToggle(Icon.Holes, W("Holes in magenta", "Buchi in magenta"), ref _void, T("Magenta where nothing is drawn.",
+            "Magenta dove non viene disegnato niente."));
         ImGui.SameLine();
-        IconToggle(Icon.Wire, "Fil di ferro", ref _wire);
+        IconToggle(Icon.Wire, W("Wireframe", "Fil di ferro"), ref _wire);
         ImGui.SameLine();
         if (_gameView)
-            IconToggle(Icon.Core, "Mie anche al centro (a griglia)", ref _ghostCore,
-                "Al centro 4:3 il gioco NON disegna riparazioni né modifiche: solo la scena originale.\nQui le tue si vedono a griglia per non perderle; nel gioco contano solo nelle bande laterali.");
+            IconToggle(Icon.Core, W("Mine in the center too (checkered)", "Mie anche al centro (a griglia)"), ref _ghostCore,
+                T("In the 4:3 center the game does NOT draw repairs or changes: only the original scene.\nHere "
+                    + "yours are shown checkered so you do not lose them; in the game they only count in the side "
+                    + "bands.",
+                    "Al centro 4:3 il gioco NON disegna riparazioni né modifiche: solo la scena originale.\nQui le tue si vedono a griglia per non perderle; nel gioco contano solo nelle bande laterali."));
         else
-            IconToggle(Icon.Eye, "Segna in rosso i nascosti nelle bande", ref _markHidden,
-                "Rosso = il gioco NON lo disegna nelle bande 16:9.\nAl centro 4:3 lo disegna comunque (lì non si può togliere).");
+            IconToggle(Icon.Eye, W("Mark in red those hidden in the bands", "Segna in rosso i nascosti nelle bande"), ref _markHidden,
+                T("Red = the game does NOT draw it in the 16:9 bands.\nIt still draws it in the 4:3 center (it "
+                    + "cannot be removed there).",
+                    "Rosso = il gioco NON lo disegna nelle bande 16:9.\nAl centro 4:3 lo disegna comunque (lì non si può togliere)."));
 
-        IconToggle(Icon.Auto, "Riparazioni automatiche", ref _showAuto, "Mostra le riparazioni automatiche 16:9 del gioco.");
+        IconToggle(Icon.Auto, W("Automatic repairs", "Riparazioni automatiche"), ref _showAuto, T("Shows the game's automatic 16:9 repairs.",
+            "Mostra le riparazioni automatiche 16:9 del gioco."));
         ImGui.SameLine();
-        if (IconToggle(Icon.Trash, "Eliminati (rossi)", ref _showOff,
-                "Mostra in rosso quello che hai eliminato (automatici e originali),\nper ripristinarlo (tasto destro > Ripristina)."))
+        if (IconToggle(Icon.Trash, W("Deleted (red)", "Eliminati (rossi)"), ref _showOff,
+                T("Shows in red what you deleted (automatic and originals),\nto restore it (right-click > Restore).",
+                    "Mostra in rosso quello che hai eliminato (automatici e originali),\nper ripristinarlo (tasto destro > Ripristina).")))
             _autoDirty = _retailDirty = true;
         ImGui.SameLine();
-        IconToggle(Icon.Mine, "Mie", ref _showUser, "Mostra i triangoli fatti da te.");
+        IconToggle(Icon.Mine, W("Mine", "Mie"), ref _showUser, T("Shows the triangles you made.",
+            "Mostra i triangoli fatti da te."));
         BarDivider();
-        IconToggle(Icon.Palette, "Colora automatiche (azzurro)", ref _tintAuto, null, Col(0.45f, 0.75f, 1));
+        IconToggle(Icon.Palette, W("Tint automatic (light blue)", "Colora automatiche (azzurro)"), ref _tintAuto, null, Col(0.45f, 0.75f, 1));
         ImGui.SameLine();
-        IconToggle(Icon.Palette, "Colora mie (verde)", ref _tintUser, null, Col(0.45f, 1, 0.5f));
+        IconToggle(Icon.Palette, W("Tint mine (green)", "Colora mie (verde)"), ref _tintUser, null, Col(0.45f, 1, 0.5f));
         BarDivider();
-        IconToggle(Icon.Globe, "Tutto il livello", ref _allMeshes, "Non solo la zona della camera e quelle vicine.");
+        IconToggle(Icon.Globe, W("Whole level", "Tutto il livello"), ref _allMeshes, T("Not only the camera's zone and its neighbors.",
+            "Non solo la zona della camera e quelle vicine."));
         ImGui.SameLine();
-        IconToggle(Icon.Sun, "Senza ombre (luce piena)", ref _flatLight,
-            "Solo nell'editor: ignora le ombre dei vertici e mostra le texture come sono. Il gioco non cambia.");
+        IconToggle(Icon.Sun, W("No shading (full light)", "Senza ombre (luce piena)"), ref _flatLight,
+            T("Only in the editor: ignores vertex shading and shows the textures as they are. The game does "
+                + "not change.",
+                "Solo nell'editor: ignora le ombre dei vertici e mostra le texture come sono. Il gioco non cambia."));
 
-        IconLabel(Icon.Bright, "Luminosità vista (solo nell'editor, 1 = normale). Doppio clic per scrivere il valore.");
+        IconLabel(Icon.Bright, T("View brightness (only in the editor, 1 = normal). Double-click to type the value.",
+            "Luminosità vista (solo nell'editor, 1 = normale). Doppio clic per scrivere il valore."));
         ImGui.SetNextItemWidth(-1);
-        ImGui.SliderFloat("##viewbright", ref _viewBright, 0.5f, 4, "luminosità %.1f");
-        IconLabel(Icon.Speed, "Velocità camera");
+        ImGui.SliderFloat("##viewbright", ref _viewBright, 0.5f, 4, T("brightness %.1f", "luminosità %.1f"));
+        IconLabel(Icon.Speed, T("Camera speed", "Velocità camera"));
         ImGui.SetNextItemWidth(-1);
-        ImGui.SliderFloat("##speed", ref _speed, 0.1f, 5, "velocità %.1f");
+        ImGui.SliderFloat("##speed", ref _speed, 0.1f, 5, T("speed %.1f", "velocità %.1f"));
     }
 
     void CameraSection()
     {
         if (L == null) return;
-        if (IconTextButton(Icon.Camera, _follow ? "Segue la camera del gioco (clic per fermare)" : "Segui la camera del gioco",
-                "Apri il gioco nello stesso livello e mettilo in pausa dove vedi il problema:\nl'editor mostra la stessa inquadratura. Muovere la camera qui la stacca.",
+        if (IconTextButton(Icon.Camera, _follow ? W("Following the game camera (click to stop)",
+            "Segue la camera del gioco (clic per fermare)") : W("Follow the game camera",
+            "Segui la camera del gioco"),
+                T("Open the game in the same level and pause it where you see the problem:\nthe editor shows "
+                    + "the same view. Moving the camera here detaches it.",
+                    "Apri il gioco nello stesso livello e mettilo in pausa dove vedi il problema:\nl'editor mostra la stessa inquadratura. Muovere la camera qui la stacca."),
                 -1, _follow))
         {
             _follow = !_follow;
@@ -502,13 +594,14 @@ sealed partial class Editor
         }
         if (_follow && _followNote.Length > 0) ImGui.TextWrapped(_followNote);
         bool auto = !_lockZone;
-        if (IconToggle(Icon.Pin, "Zona automatica (dove sta la camera)", ref auto)) _lockZone = !auto;
+        if (IconToggle(Icon.Pin, W("Automatic zone (where the camera is)", "Zona automatica (dove sta la camera)"), ref auto)) _lockZone = !auto;
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.BeginCombo("##zone", $"Zona {_zone?.Name ?? "(nessuna)"}"))
+        if (ImGui.BeginCombo("##zone", T($"Zone {_zone?.Name ?? "(none)"}", $"Zona {_zone?.Name ?? "(nessuna)"}")))
         {
             foreach (var z in L.Zones.Values)
-                if (ImGui.Selectable($"{z.Name}  ({z.Paths.Sum(p => p.Points.Count)} punti)", z == _zone))
+                if (ImGui.Selectable(W($"{z.Name}  ({z.Paths.Sum(p => p.Points.Count)} points)",
+                    $"{z.Name}  ({z.Paths.Sum(p => p.Points.Count)} punti)"), z == _zone))
                 {
                     _zone = z;
                     _lockZone = true;
@@ -522,30 +615,30 @@ sealed partial class Editor
         if (L.Zones.TryGetValue(_pathZone, out var pz) && pz.Paths.Count > 0)
         {
             _pathIndex = Math.Clamp(_pathIndex, 0, pz.Paths.Count - 1);
-            IconLabel(Icon.Path, "Percorso della camera");
+            IconLabel(Icon.Path, T("Camera path", "Percorso della camera"));
             ImGui.SetNextItemWidth(-1);
-            if (ImGui.SliderInt("##path", ref _pathIndex, 0, pz.Paths.Count - 1, "percorso %d")) { _pathPoint = 0; GoPath(); }
+            if (ImGui.SliderInt("##path", ref _pathIndex, 0, pz.Paths.Count - 1, T("path %d", "percorso %d"))) { _pathPoint = 0; GoPath(); }
             int n = pz.Paths[_pathIndex].Points.Count;
             if (n > 0)
             {
-                if (IconButton(Icon.Prev, "Punto precedente")) { _pathPoint = Math.Max(0, _pathPoint - 1); GoPath(); }
+                if (IconButton(Icon.Prev, W("Previous point", "Punto precedente"))) { _pathPoint = Math.Max(0, _pathPoint - 1); GoPath(); }
                 ImGui.SameLine();
                 float h = ImGui.GetFrameHeight(), sp = ImGui.GetStyle().ItemSpacing.X;
                 ImGui.SetNextItemWidth(Math.Max(60, ImGui.GetContentRegionAvail().X - 2 * (h + sp)));
-                if (ImGui.SliderInt("##point", ref _pathPoint, 0, n - 1, "punto camera %d")) GoPath();
+                if (ImGui.SliderInt("##point", ref _pathPoint, 0, n - 1, T("camera point %d", "punto camera %d"))) GoPath();
                 ImGui.SameLine();
-                if (IconButton(Icon.Next, "Punto successivo")) { _pathPoint = Math.Min(n - 1, _pathPoint + 1); GoPath(); }
+                if (IconButton(Icon.Next, W("Next point", "Punto successivo"))) { _pathPoint = Math.Min(n - 1, _pathPoint + 1); GoPath(); }
                 ImGui.SameLine();
-                if (IconButton(Icon.Path, "Torna sul percorso")) GoPath();
+                if (IconButton(Icon.Path, W("Back to the path", "Torna sul percorso"))) GoPath();
             }
         }
         var own = _slots.Where(s => s.Level == L.Id).ToList();
-        if (IconButton(Icon.Refresh, "Ricarica salvataggi rapidi")) _slots = SaveSlot.All();
+        if (IconButton(Icon.Refresh, W("Reload quick saves", "Ricarica salvataggi rapidi"))) _slots = SaveSlot.All();
         foreach (var s in own)
         {
             ImGui.SameLine();
             if (ImGui.Button($"{s.Name}##{s.File}")) ApplySlot(s);
-            Tip($"Camera del salvataggio rapido {s.Name}", null);
+            Tip(T($"Camera of quick save {s.Name}", $"Camera del salvataggio rapido {s.Name}"), null);
         }
         CameraNumbers();
     }
@@ -558,25 +651,30 @@ sealed partial class Editor
         var pos = _cam.Pos;
         ImGui.SetNextItemWidth(-1);
         if (ImGui.InputFloat3("##campos", ref pos, "%.0f")) _cam.Pos = pos;
-        Tip("Posizione della camera (X Y Z). Clic per scrivere i numeri.", null);
+        Tip(T("Camera position (X Y Z). Click to type the numbers.",
+            "Posizione della camera (X Y Z). Clic per scrivere i numeri."), null);
         float half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
         float pitch = _cam.Pitch * Unit, yaw = _cam.Yaw * Unit;
         ImGui.SetNextItemWidth(half);
         if (ImGui.InputFloat("##campitch", ref pitch, 0, 0, "pitch %.0f")) { _cam.Pitch = pitch / Unit; _cam.ClampPitch(); }
-        Tip("Inclinazione in 4096esimi di giro, come i punti camera del gioco (positivo = guarda in su).", null);
+        Tip(T("Pitch in 4096ths of a turn, like the game's camera points (positive = looks up).",
+            "Inclinazione in 4096esimi di giro, come i punti camera del gioco (positivo = guarda in su)."), null);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(half);
         if (ImGui.InputFloat("##camyaw", ref yaw, 0, 0, "yaw %.0f")) _cam.Yaw = yaw / Unit;
-        Tip("Rotazione in 4096esimi di giro, come i punti camera del gioco.", null);
+        Tip(T("Yaw in 4096ths of a turn, like the game's camera points.",
+            "Rotazione in 4096esimi di giro, come i punti camera del gioco."), null);
         float reset = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SetNextItemWidth(_cam.Zoom != 1 ? ImGui.GetContentRegionAvail().X - reset : -1);
         ImGui.SliderFloat("##camzoom", ref _cam.Zoom, 1, 3, "zoom %.2f");
-        Tip("Zoom dell'obiettivo. 1 = come nel gioco. Doppio clic per scrivere il valore.\n"
-            + "Il dipinto del menu principale corrisponde a circa 1.82.", null);
+        Tip(T("Lens zoom. 1 = as in the game. Double-click to type the value.\nThe main menu backdrop matches "
+            + "about 1.82.",
+            "Zoom dell'obiettivo. 1 = come nel gioco. Doppio clic per scrivere il valore.\n"
+            + "Il dipinto del menu principale corrisponde a circa 1.82."), null);
         if (_cam.Zoom != 1)
         {
             ImGui.SameLine();
-            if (IconButton(Icon.Refresh, "Zoom normale (1)")) _cam.Zoom = 1;
+            if (IconButton(Icon.Refresh, W("Normal zoom (1)", "Zoom normale (1)"))) _cam.Zoom = 1;
         }
     }
 
@@ -600,7 +698,7 @@ sealed partial class Editor
             _lockZone = true;
             _pathZone = z.Name;
         }
-        Say($"Camera del salvataggio {slot.Name}.");
+        Say(T($"Camera of quick save {slot.Name}.", $"Camera del salvataggio {slot.Name}."));
     }
 
     void SelectionSection()
@@ -610,59 +708,75 @@ sealed partial class Editor
         var user = SelUser.ToList();
         if (_sel.Count == 0)
         {
-            ImGui.TextWrapped("Niente selezionato. Clic su un triangolo, oppure trascina un rettangolo.");
+            ImGui.TextWrapped(T("Nothing selected. Click a triangle, or drag a box.",
+                "Niente selezionato. Clic su un triangolo, oppure trascina un rettangolo."));
             return;
         }
-        if (IconButton(Icon.Deselect, "Deseleziona")) _sel.Clear();
+        if (IconButton(Icon.Deselect, W("Deselect", "Deseleziona"))) _sel.Clear();
         ImGui.SameLine();
-        if (IconButton(Icon.Frame, "Inquadra (F)")) FrameSelection();
+        if (IconButton(Icon.Frame, W("Frame selection (F)", "Inquadra (F)"))) FrameSelection();
         ImGui.SameLine();
-        if (IconButton(Icon.Linked, "Seleziona collegati (L)",
-                "Aggiunge tutto ciò che è attaccato alla selezione: tuoi con tuoi,\nautomatici con automatici della stessa mesh, originali nella loro mesh.")) SelectLinked();
+        if (IconButton(Icon.Linked, W("Select linked (L)", "Seleziona collegati (L)"),
+                T("Adds everything attached to the selection: yours with yours,\nautomatic with automatic of "
+                    + "the same mesh, originals within their mesh.",
+                    "Aggiunge tutto ciò che è attaccato alla selezione: tuoi con tuoi,\nautomatici con automatici della stessa mesh, originali nella loro mesh."))) SelectLinked();
         ImGui.SameLine();
-        if (IconButton(Icon.Copy, "Copia come miei / duplica (Ctrl+D)", "Crea una copia tua, uguale, da spostare/girare. L'originale resta.")) CopyAsMine(false);
+        if (IconButton(Icon.Copy, W("Copy as mine / duplicate (Ctrl+D)", "Copia come miei / duplica (Ctrl+D)"), T("Makes an identical copy of yours to move or rotate. The original stays.",
+            "Crea una copia tua, uguale, da spostare/girare. L'originale resta."))) CopyAsMine(false);
         ImGui.SameLine();
-        if (IconButton(Icon.Trash, "Elimina (Canc)", "Gli originali spariscono ovunque (anche al centro 4:3), gli automatici si spengono, i tuoi si cancellano.")) DeleteSelection();
+        if (IconButton(Icon.Trash, W("Delete (Del)", "Elimina (Canc)"), T("Originals disappear everywhere (in the 4:3 center too), automatic ones are switched off, "
+            + "yours are deleted.",
+            "Gli originali spariscono ovunque (anche al centro 4:3), gli automatici si spengono, i tuoi si cancellano."))) DeleteSelection();
         BarDivider();
-        IconLabel(Icon.Original, "Originali selezionati");
+        IconLabel(Icon.Original, T("Selected originals", "Originali selezionati"));
         ImGui.Text($"{retail}");
         ImGui.SameLine(0, 12 * S);
-        IconLabel(Icon.Auto, "Automatici selezionati");
+        IconLabel(Icon.Auto, T("Selected automatic", "Automatici selezionati"));
         ImGui.Text($"{auto}");
         ImGui.SameLine(0, 12 * S);
-        IconLabel(Icon.Mine, "Miei selezionati");
+        IconLabel(Icon.Mine, T("Selected mine", "Miei selezionati"));
         ImGui.Text($"{user.Count}");
         if (_sel.Count == 1) ImGui.TextDisabled(Describe(_sel.First()));
 
         if (retail + auto > 0)
         {
-            ImGui.SeparatorText("Originali / automatici");
-            if (IconTextButton(Icon.Copy, "Copia come miei (modificabili)", "Crea una copia tua, uguale, da spostare/girare. L'originale resta.", -1))
+            ImGui.SeparatorText(T("Originals / automatic", "Originali / automatici"));
+            if (IconTextButton(Icon.Copy, W("Copy as mine (editable)", "Copia come miei (modificabili)"), T("Makes an identical copy of yours to move or rotate. The original stays.",
+                "Crea una copia tua, uguale, da spostare/girare. L'originale resta."), -1))
                 CopyAsMine(false);
             if (retail > 0)
             {
-                if (IconTextButton(Icon.Trash, "Elimina originali (anche al centro) (Canc)",
-                        "Spariscono ovunque nel gioco, anche nel centro 4:3. Solo grafica: i muri restano solidi.")) SetRemoved(true);
+                if (IconTextButton(Icon.Trash, W("Delete originals (in the center too) (Del)",
+                    "Elimina originali (anche al centro) (Canc)"),
+                        T("They disappear everywhere in the game, in the 4:3 center too. Graphics only: walls stay solid.",
+                            "Spariscono ovunque nel gioco, anche nel centro 4:3. Solo grafica: i muri restano solidi."))) SetRemoved(true);
                 ImGui.BeginDisabled(_brush == null);
-                if (IconTextButton(Icon.Pencil, "Metti texture del pennello sull'originale")) SetRetexture(true);
+                if (IconTextButton(Icon.Pencil, W("Apply brush texture to the original",
+                    "Metti texture del pennello sull'originale"))) SetRetexture(true);
                 ImGui.EndDisabled();
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip("Cambia la texture del poligono del gioco: si vede ovunque, anche al centro 4:3.\nIl pennello deve venire dalla stessa mesh. I colori dei vertici restano quelli dell'originale.\nCon i 2 triangoli di un quad selezionati mette le due metà della texture, girate come sul pennello.");
-                if (ImGui.Button("Gira angoli##retex")) CornerUvs(false);
+                    ImGui.SetTooltip(T("Changes the texture of the game's polygon: visible everywhere, in the 4:3 center too.\nThe "
+                        + "brush must come from the same mesh. The vertex colors stay those of the original.\nWith the "
+                        + "2 triangles of a quad selected it applies the two halves of the texture, turned as on the "
+                        + "brush.",
+                        "Cambia la texture del poligono del gioco: si vede ovunque, anche al centro 4:3.\nIl pennello deve venire dalla stessa mesh. I colori dei vertici restano quelli dell'originale.\nCon i 2 triangoli di un quad selezionati mette le due metà della texture, girate come sul pennello."));
+                if (ImGui.Button(W("Turn corners##retex", "Gira angoli##retex"))) CornerUvs(false);
                 ImGui.SameLine();
-                if (ImGui.Button("Texture originale##retex")) SetRetexture(false);
-                if (IconTextButton(Icon.Eye, "Nascondi nelle bande 16:9",
-                        "Il gioco non disegna più questi poligoni nelle bande laterali (al centro restano).")) SetHidden(true);
+                if (ImGui.Button(W("Original texture##retex", "Texture originale##retex"))) SetRetexture(false);
+                if (IconTextButton(Icon.Eye, W("Hide in the 16:9 bands", "Nascondi nelle bande 16:9"),
+                        T("The game no longer draws these polygons in the side bands (they stay in the center).",
+                            "Il gioco non disegna più questi poligoni nelle bande laterali (al centro restano)."))) SetHidden(true);
                 ImGui.SameLine();
-                if (ImGui.Button("Mostra##retail")) SetHidden(false);
+                if (ImGui.Button(W("Show##retail", "Mostra##retail"))) SetHidden(false);
             }
             if (auto > 0)
             {
-                if (IconTextButton(Icon.Trash, "Elimina automatici (Canc)")) SetRepairsOff(true);
+                if (IconTextButton(Icon.Trash, W("Delete automatic (Del)", "Elimina automatici (Canc)"))) SetRepairsOff(true);
                 ImGui.SameLine();
-                if (IconTextButton(Icon.Undo, "Ripristina##auto")) SetRepairsOff(false);
-                if (IconTextButton(Icon.Pencil, "Rendi modificabili (sostituisci)",
-                        "Disattiva questi automatici e ne crea una copia tua uguale da sistemare.", -1)) CopyAsMine(true);
+                if (IconTextButton(Icon.Undo, W("Restore##auto", "Ripristina##auto"))) SetRepairsOff(false);
+                if (IconTextButton(Icon.Pencil, W("Make editable (replace)", "Rendi modificabili (sostituisci)"),
+                        T("Switches these automatic ones off and makes an identical copy of yours to fix.",
+                            "Disattiva questi automatici e ne crea una copia tua uguale da sistemare."), -1)) CopyAsMine(true);
             }
         }
         TwinSelectionSection();
@@ -677,21 +791,24 @@ sealed partial class Editor
         int i = IndexOf(key);
         return KindOf(key) switch
         {
-            Kind.Retail when Valid(key) => $"Originale: mesh {RetailOf(i).Mesh.Name} poligono {RetailOf(i).Poly}"
+            Kind.Retail when Valid(key) => T($"Original: mesh {RetailOf(i).Mesh.Name} polygon {RetailOf(i).Poly}{(_doc.Retex.ContainsKey((RetailOf(i).Mesh.Name, RetailOf(i).Poly)) ? " [texture changed]" : "")}{(_doc.Removed.Contains((RetailOf(i).Mesh.Name, RetailOf(i).Poly)) ? " [deleted]" : _doc.Hidden.Contains((RetailOf(i).Mesh.Name, RetailOf(i).Poly)) ? " [hidden in the bands by you]" : RuntimeHidden(RetailOf(i).Mesh, RetailOf(i).Poly) ? " [hidden in the bands by the game code]" : "")}",
+                $"Originale: mesh {RetailOf(i).Mesh.Name} poligono {RetailOf(i).Poly}"
                 + (_doc.Retex.ContainsKey((RetailOf(i).Mesh.Name, RetailOf(i).Poly)) ? "  [texture cambiata]" : "")
                 + (_doc.Removed.Contains((RetailOf(i).Mesh.Name, RetailOf(i).Poly)) ? "  [eliminato]"
                     : _doc.Hidden.Contains((RetailOf(i).Mesh.Name, RetailOf(i).Poly)) ? "  [nascosto nelle bande da te]"
-                    : RuntimeHidden(RetailOf(i).Mesh, RetailOf(i).Poly) ? "  [nascosto nelle bande dal codice del gioco]" : ""),
-            Kind.Auto when Valid(key) => $"Automatico: mesh {_auto!.Tris[i].Mesh.Name} poligono {_auto.Tris[i].Poly} (n. {i})"
-                + (_doc.IsRepairHidden(_auto.Tris[i]) ? "  [disattivato]" : ""),
-            Kind.User when Valid(key) => $"Mio: mesh {_doc.Tris[i].Mesh} poligono {_doc.Tris[i].Poly} gruppo {_doc.Tris[i].Group}",
+                    : RuntimeHidden(RetailOf(i).Mesh, RetailOf(i).Poly) ? "  [nascosto nelle bande dal codice del gioco]" : "")),
+            Kind.Auto when Valid(key) => T($"Automatic: mesh {_auto!.Tris[i].Mesh.Name} polygon {_auto.Tris[i].Poly} (no. {i}){(_doc.IsRepairHidden(_auto.Tris[i]) ? " [switched off]" : "")}",
+                $"Automatico: mesh {_auto!.Tris[i].Mesh.Name} poligono {_auto.Tris[i].Poly} (n. {i})"
+                + (_doc.IsRepairHidden(_auto.Tris[i]) ? "  [disattivato]" : "")),
+            Kind.User when Valid(key) => T($"Mine: mesh {_doc.Tris[i].Mesh} polygon {_doc.Tris[i].Poly} group {_doc.Tris[i].Group}",
+                $"Mio: mesh {_doc.Tris[i].Mesh} poligono {_doc.Tris[i].Poly} gruppo {_doc.Tris[i].Group}"),
             _ => "",
         };
     }
 
     void UserSection(List<int> user)
     {
-        ImGui.SeparatorText("Posizione");
+        ImGui.SeparatorText(T("Position", "Posizione"));
         var pivot = SelPivot();
         var moved = pivot;
         ImGui.SetNextItemWidth(-1);
@@ -701,7 +818,8 @@ sealed partial class Editor
             var d = moved - pivot;
             TransformSel(p => p + d);
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Centro della selezione (X Y Z). Trascina o doppio clic per scrivere.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Center of the selection (X Y Z). Drag, or double-click to type.",
+            "Centro della selezione (X Y Z). Trascina o doppio clic per scrivere."));
         float step = _grid > 0 ? _grid : 32;
         string[] names = ["X", "Y", "Z"];
         for (int a = 0; a < 3; a++)
@@ -712,9 +830,9 @@ sealed partial class Editor
             if (a < 2) ImGui.SameLine();
         }
         ImGui.SameLine();
-        ImGui.TextDisabled($"(passo {step:0})");
+        ImGui.TextDisabled(T($"(step {step:0})", $"(passo {step:0})"));
 
-        ImGui.SeparatorText("Rotazione");
+        ImGui.SeparatorText(T("Rotation", "Rotazione"));
         for (int a = 0; a < 3; a++)
         {
             float v = a == 0 ? _rotDrag.X : a == 1 ? _rotDrag.Y : _rotDrag.Z;
@@ -737,21 +855,23 @@ sealed partial class Editor
 
         if (user.Any(i => OnBackdrop(_doc.Tris[i])))
         {
-            ImGui.SeparatorText("Cielo");
-            ImGui.TextWrapped("Il cielo gira attorno alla camera: per allungarlo copia un pezzo e giralo qui.");
-            if (ImGui.Button("<- Gira##sky")) { PushUndo(); RotateAroundSky(-_skyStep); }
+            ImGui.SeparatorText(T("Sky", "Cielo"));
+            ImGui.TextWrapped(T("The sky turns with the camera: to extend it, copy a piece and turn it here.",
+                "Il cielo gira attorno alla camera: per allungarlo copia un pezzo e giralo qui."));
+            if (ImGui.Button(W("<- Turn##sky", "<- Gira##sky"))) { PushUndo(); RotateAroundSky(-_skyStep); }
             ImGui.SameLine();
-            if (ImGui.Button("Gira ->##sky")) { PushUndo(); RotateAroundSky(_skyStep); }
+            if (ImGui.Button(W("Turn ->##sky", "Gira ->##sky"))) { PushUndo(); RotateAroundSky(_skyStep); }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(70 * S);
-            ImGui.DragFloat("gradi##sky", ref _skyStep, 0.5f, 0.5f, 180, "%.1f");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Di quanto gira ogni clic, attorno all'asse verticale che passa per la camera.");
+            ImGui.DragFloat(W("degrees##sky", "gradi##sky"), ref _skyStep, 0.5f, 0.5f, 180, "%.1f");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("How much each click turns, around the vertical axis through the camera.",
+                "Di quanto gira ogni clic, attorno all'asse verticale che passa per la camera."));
         }
 
-        ImGui.SeparatorText("Scala e specchio");
+        ImGui.SeparatorText(T("Scale and mirror", "Scala e specchio"));
         ImGui.SetNextItemWidth(130 * S);
         float us = _uniformScale;
-        if (ImGui.DragFloat("Scala %", ref us, 0.5f, 1, 1000, "%.0f"))
+        if (ImGui.DragFloat(W("Scale %", "Scala %"), ref us, 0.5f, 1, 1000, "%.0f"))
         {
             BeginChange();
             float f = us / _uniformScale;
@@ -771,10 +891,10 @@ sealed partial class Editor
             _scaleDrag = sv;
         }
         if (ImGui.IsItemDeactivated()) _scaleDrag = new(100);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Scala per asse X Y Z (%).");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Scale per axis X Y Z (%).", "Scala per asse X Y Z (%)."));
         for (int a = 0; a < 3; a++)
         {
-            if (ImGui.Button($"Specchia {names[a]}"))
+            if (ImGui.Button(W($"Mirror {names[a]}", $"Specchia {names[a]}")))
             {
                 PushUndo();
                 var c = SelPivot();
@@ -794,18 +914,20 @@ sealed partial class Editor
         ImGui.Image((IntPtr)_selThumb, new Vector2(72 * S, 72 * S));
         ImGui.SameLine();
         ImGui.BeginGroup();
-        if (IconButton(Icon.Undo, "Ruota la texture a sinistra")) { PushUndo(); UvSel(st => new(st.Y, 1 - st.X)); }
+        if (IconButton(Icon.Undo, W("Rotate the texture left", "Ruota la texture a sinistra"))) { PushUndo(); UvSel(st => new(st.Y, 1 - st.X)); }
         ImGui.SameLine();
-        if (IconButton(Icon.Redo, "Ruota la texture a destra")) { PushUndo(); UvSel(st => new(1 - st.Y, st.X)); }
+        if (IconButton(Icon.Redo, W("Rotate the texture right", "Ruota la texture a destra"))) { PushUndo(); UvSel(st => new(1 - st.Y, st.X)); }
         ImGui.SameLine();
-        if (IconButton(Icon.MirrorH, "Specchia la texture in orizzontale")) { PushUndo(); UvSel(st => new(1 - st.X, st.Y)); }
+        if (IconButton(Icon.MirrorH, W("Flip the texture horizontally", "Specchia la texture in orizzontale"))) { PushUndo(); UvSel(st => new(1 - st.X, st.Y)); }
         ImGui.SameLine();
-        if (IconButton(Icon.MirrorV, "Specchia la texture in verticale")) { PushUndo(); UvSel(st => new(st.X, 1 - st.Y)); }
-        if (ImGui.Button("Gira angoli")) { PushUndo(); CornerUvs(false); }
+        if (IconButton(Icon.MirrorV, W("Flip the texture vertically", "Specchia la texture in verticale"))) { PushUndo(); UvSel(st => new(st.X, 1 - st.Y)); }
+        if (ImGui.Button(W("Turn corners", "Gira angoli"))) { PushUndo(); CornerUvs(false); }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Per ogni triangolo: gli angoli della texture passano al vertice accanto.\nPremi più volte (e prova Scambia) finché le righe vanno nel verso giusto.");
+            ImGui.SetTooltip(T("For each triangle: the texture corners move to the next vertex.\nPress several times (and "
+                + "try Swap) until the lines run the right way.",
+                "Per ogni triangolo: gli angoli della texture passano al vertice accanto.\nPremi più volte (e prova Scambia) finché le righe vanno nel verso giusto."));
         ImGui.SameLine();
-        if (ImGui.Button("Scambia angoli")) { PushUndo(); CornerUvs(true); }
+        if (ImGui.Button(W("Swap corners", "Scambia angoli"))) { PushUndo(); CornerUvs(true); }
         ImGui.EndGroup();
         var shift = _uvShift;
         ImGui.SetNextItemWidth(-1);
@@ -818,27 +940,30 @@ sealed partial class Editor
             _uvShift = shift;
         }
         if (ImGui.IsItemDeactivated()) _uvShift = Vector2.Zero;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Sposta la texture (U, V in texel). Attento: fuori dal riquadro esce roba a caso.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Moves the texture (U, V in texels). Careful: outside its tile, random things show up.",
+            "Sposta la texture (U, V in texel). Attento: fuori dal riquadro esce roba a caso."));
         ImGui.BeginDisabled(_brush == null);
-        if (ImGui.Button("Metti a celle (come l'originale)")) ApplyBrushCells(false);
+        if (ImGui.Button(W("Tile (like the original)", "Metti a celle (come l'originale)"))) ApplyBrushCells(false);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Su un quad (2 triangoli): lo divide in celle grandi come quelle del triangolo\nda cui hai preso il pennello, la texture intera su ogni cella: stessa grandezza e verso dell'originale.");
+            ImGui.SetTooltip(T("On a quad (2 triangles): splits it into cells as big as those of the triangle\nyou took the "
+                + "brush from, with the whole texture on each cell: same size and direction as the original.",
+                "Su un quad (2 triangoli): lo divide in celle grandi come quelle del triangolo\nda cui hai preso il pennello, la texture intera su ogni cella: stessa grandezza e verso dell'originale."));
         var (ax, ay) = BrushCells();
         ImGui.SetNextItemWidth(60 * S);
         ImGui.DragInt("##cx", ref _cellsX, 0.1f, 0, 64, _cellsX == 0 ? $"auto {ax}" : "%d");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(60 * S);
-        ImGui.DragInt("celle (0 = auto)", ref _cellsY, 0.1f, 0, 64, _cellsY == 0 ? $"auto {ay}" : "%d");
-        if (ImGui.Button("Metti texture del pennello")) ApplyBrush(false);
+        ImGui.DragInt(W("cells (0 = auto)", "celle (0 = auto)"), ref _cellsY, 0.1f, 0, 64, _cellsY == 0 ? $"auto {ay}" : "%d");
+        if (ImGui.Button(W("Apply brush texture", "Metti texture del pennello"))) ApplyBrush(false);
         ImGui.SameLine();
-        if (ImGui.Button("+ colori")) ApplyBrush(true);
+        if (ImGui.Button(W("+ colors", "+ colori"))) ApplyBrush(true);
         ImGui.EndDisabled();
-        if (IconTextButton(Icon.Eyedropper, "Prendi come pennello")) TakeBrush(PickId(Kind.User, user[0]));
+        if (IconTextButton(Icon.Eyedropper, W("Pick as brush", "Prendi come pennello"))) TakeBrush(PickId(Kind.User, user[0]));
 
-        ImGui.SeparatorText("Colore");
+        ImGui.SeparatorText(T("Color", "Colore"));
         ImGui.SetNextItemWidth(130 * S);
         float br = _bright;
-        if (ImGui.DragFloat("Luminosità %", ref br, 0.5f, 5, 400, "%.0f"))
+        if (ImGui.DragFloat(W("Brightness %", "Luminosità %"), ref br, 0.5f, 5, 400, "%.0f"))
         {
             BeginChange();
             float f = br / _bright;
@@ -848,17 +973,18 @@ sealed partial class Editor
         }
         if (ImGui.IsItemDeactivated()) _bright = 100;
         var colour = _doc.Tris[user[0]].V[0].Rgb / 255;
-        if (ImGui.ColorEdit3("Colore di tutti", ref colour, ImGuiColorEditFlags.NoInputs))
+        if (ImGui.ColorEdit3(W("Color of all", "Colore di tutti"), ref colour, ImGuiColorEditFlags.NoInputs))
         {
             BeginChange();
             foreach (int i in user) for (int k = 0; k < 3; k++) _doc.Tris[i].V[k].Rgb = colour * 255;
             Changed();
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("128 = colore della texture così com'è (il gioco moltiplica).");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("128 = texture color as it is (the game multiplies).",
+            "128 = colore della texture così com'è (il gioco moltiplica)."));
 
-        ImGui.SeparatorText("Profondità");
+        ImGui.SeparatorText(T("Depth", "Profondità"));
         bool behind = _doc.Tris[user[0]].Behind;
-        if (ImGui.RadioButton("Vera profondità", !behind))
+        if (ImGui.RadioButton(W("True depth", "Vera profondità"), !behind))
         {
             // The triangles themselves, not their indices: keys still reach the
             // view while the warning is open (Delete would shift the indices).
@@ -871,25 +997,28 @@ sealed partial class Editor
             }
             // Core triangles behind the scene only fill voids; with true depth they can cover the original.
             int core = list.Count(t => t.Core && t.Behind);
-            if (core > 0) AskCore(core, Apply, "Passano a \"Vera profondità\": nel centro 4:3 da adesso possono coprire la scena originale.");
+            if (core > 0) AskCore(core, Apply, T("They switch to \"True depth\": in the 4:3 center they can now cover the original scene.",
+                "Passano a \"Vera profondità\": nel centro 4:3 da adesso possono coprire la scena originale."));
             else Apply();
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Davanti o dietro come un oggetto vero della scena.");
-        if (ImGui.RadioButton("Dietro la scena (tappa solo i buchi)", behind)) { PushUndo(); foreach (int i in user) _doc.Tris[i].Behind = true; Changed(); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("In front or behind like a real object of the scene.",
+            "Davanti o dietro come un oggetto vero della scena."));
+        if (ImGui.RadioButton(W("Behind the scene (only fills holes)", "Dietro la scena (tappa solo i buchi)"), behind)) { PushUndo(); foreach (int i in user) _doc.Tris[i].Behind = true; Changed(); }
         if (behind)
         {
             int rank = (int)_doc.Tris[user[0]].Rank;
             ImGui.SetNextItemWidth(130 * S);
-            if (ImGui.SliderInt("Strato", ref rank, 0, 40))
+            if (ImGui.SliderInt(W("Layer", "Strato"), ref rank, 0, 40))
             {
                 BeginChange();
                 foreach (int i in user) _doc.Tris[i].Rank = rank;
                 Changed();
             }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Tra riempimenti dietro la scena: numero più basso = davanti.");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Among fills behind the scene: lower number = in front.",
+                "Tra riempimenti dietro la scena: numero più basso = davanti."));
         }
         bool culled = _doc.Tris[user[0]].Culled;
-        if (ImGui.Checkbox("Visibile solo dal davanti", ref culled))
+        if (ImGui.Checkbox(W("Visible only from the front", "Visibile solo dal davanti"), ref culled))
         {
             PushUndo();
             foreach (int i in user) _doc.Tris[i].Culled = culled;
@@ -906,22 +1035,23 @@ sealed partial class Editor
 
     void CoreSection(List<int> user)
     {
-        ImGui.SeparatorText("Centro 4:3");
+        ImGui.SeparatorText(T("4:3 center", "Centro 4:3"));
         var sky = user.Where(i => L!.MeshByName.TryGetValue(_doc.Tris[i].Mesh, out var m) && m.Backdrop).ToList();
         var ground = user.Except(sky).ToList();
         int core = ground.Count(i => _doc.Tris[i].Core);
         if (ground.Count == 0)
         {
-            ImGui.TextDisabled("Il cielo resta solo nelle bande.");
+            ImGui.TextDisabled(T("The sky stays only in the bands.", "Il cielo resta solo nelle bande."));
             return;
         }
         ImGui.PushStyleColor(ImGuiCol.Text, core > 0 ? new Vector4(1, 0.6f, 0.2f, 1) : new Vector4(0.7f, 0.7f, 0.7f, 1));
-        ImGui.Text(core == 0 ? "Solo nelle bande 16:9 (come sempre)."
-            : core == ground.Count ? $"Anche al centro 4:3: tutti ({core})." : $"Anche al centro 4:3: {core} di {ground.Count}.");
+        ImGui.Text(core == 0 ? T("Only in the 16:9 bands (as usual).", "Solo nelle bande 16:9 (come sempre).")
+            : core == ground.Count ? T($"In the 4:3 center too: all ({core}).", $"Anche al centro 4:3: tutti ({core}).") : T($"In the 4:3 center too: {core} of {ground.Count}.",
+                $"Anche al centro 4:3: {core} di {ground.Count}."));
         ImGui.PopStyleColor();
         if (core < ground.Count)
         {
-            if (ImGui.Button("Mostra anche al centro 4:3..."))
+            if (ImGui.Button(W("Show in the 4:3 center too...", "Mostra anche al centro 4:3...")))
             {
                 // The triangles themselves, not their indices (see "Vera profondità").
                 var list = ground.Select(i => _doc.Tris[i]).Where(t => !t.Core).ToList();
@@ -933,21 +1063,26 @@ sealed partial class Editor
                 }, null);
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Il gioco li disegna anche nella parte centrale originale (solo in 16:9).\nPrima ti chiede conferma.");
+                ImGui.SetTooltip(T("The game also draws them in the original central part (only in 16:9).\nIt asks you to confirm first.",
+                    "Il gioco li disegna anche nella parte centrale originale (solo in 16:9).\nPrima ti chiede conferma."));
         }
         if (core > 0)
         {
             if (core < ground.Count) ImGui.SameLine();
-            if (ImGui.Button("Solo nelle bande"))
+            if (ImGui.Button(W("Only in the bands", "Solo nelle bande")))
             {
                 PushUndo();
                 foreach (int i in ground) _doc.Tris[i].Core = false;
                 Changed();
             }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Toglie questi triangoli dal centro 4:3: restano solo nelle bande.");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Removes these triangles from the 4:3 center: they stay only in the bands.",
+                "Toglie questi triangoli dal centro 4:3: restano solo nelle bande."));
             ImGui.TextDisabled(_doc.Tris[ground.First(i => _doc.Tris[i].Core)].Behind
-                ? "Dietro la scena: al centro riempiono solo dove il gioco\nnon disegna niente."
-                : "Vera profondità: al centro il gioco li mette in ordine di\ndistanza tra i suoi poligoni, come se fossero suoi.");
+                ? T("Behind the scene: in the center they fill only where the game\ndraws nothing.",
+                    "Dietro la scena: al centro riempiono solo dove il gioco\nnon disegna niente.")
+                : T("True depth: in the center the game sorts them by distance\namong its own polygons, as if "
+                    + "they were its own.",
+                    "Vera profondità: al centro il gioco li mette in ordine di\ndistanza tra i suoi poligoni, come se fossero suoi."));
         }
     }
 
@@ -959,7 +1094,7 @@ sealed partial class Editor
 
     void CorePopup()
     {
-        const string title = "Mostrare nel centro 4:3?";
+        string title = W("Show in the 4:3 center?", "Mostrare nel centro 4:3?");
         if (_coreAskOpen)
         {
             ImGui.OpenPopup(title);
@@ -978,29 +1113,39 @@ sealed partial class Editor
             return;
         }
         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1, 0.6f, 0.2f, 1));
-        ImGui.Text($"Attenzione: {ask.Count} triangol{(ask.Count == 1 ? "o" : "i")} anche nella parte centrale 4:3.");
+        ImGui.Text(T($"Warning: {ask.Count} triangle{(ask.Count == 1 ? "" : "s")} also in the central 4:3 part.",
+            $"Attenzione: {ask.Count} triangol{(ask.Count == 1 ? "o" : "i")} anche nella parte centrale 4:3."));
         ImGui.PopStyleColor();
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 34);
         if (ask.Note.Length > 0) ImGui.Text(ask.Note);
         ImGui.Spacing();
-        Point("Il centro è l'immagine originale del gioco: quello che metti lì lo vede chiunque giochi in 16:9.");
-        Point("Vera profondità: il gioco non ha profondità al centro, li ordina per distanza MEDIA come i suoi poligoni. "
+        Point(T("The center is the game's original picture: anyone who plays in 16:9 sees what you put there.",
+            "Il centro è l'immagine originale del gioco: quello che metti lì lo vede chiunque giochi in 16:9."));
+        Point(T("True depth: the game has no depth buffer in the center, it sorts them by AVERAGE distance "
+            + "like its own polygons. A large or steep triangle can end up in front of closer walls, Crash "
+            + "or crates: many small triangles work better.",
+            "Vera profondità: il gioco non ha profondità al centro, li ordina per distanza MEDIA come i suoi poligoni. "
             + "Un triangolo grande o molto inclinato può finire davanti a pareti più vicine, a Crash o alle casse: "
-            + "meglio tanti triangoli piccoli.");
-        Point("Dietro la scena: riempiono solo dove il gioco non disegna niente (buchi neri/vuoti). È la scelta più sicura.");
-        Point("Qui nell'editor il centro usa la profondità vera: nel gioco l'ordine può essere un po' diverso. "
-            + "Controlla in gioco da tutte le angolazioni, con Crash vicino.");
-        Point("In 4:3 non cambia niente. Nell'editor sono arancioni.");
+            + "meglio tanti triangoli piccoli."));
+        Point(T("Behind the scene: they fill only where the game draws nothing (black or empty holes). This "
+            + "is the safest choice.",
+            "Dietro la scena: riempiono solo dove il gioco non disegna niente (buchi neri/vuoti). È la scelta più sicura."));
+        Point(T("Here in the editor the center uses real depth: in the game the order can differ a little. "
+            + "Check in the game from every angle, with Crash nearby.",
+            "Qui nell'editor il centro usa la profondità vera: nel gioco l'ordine può essere un po' diverso. "
+            + "Controlla in gioco da tutte le angolazioni, con Crash vicino."));
+        Point(T("Nothing changes in 4:3. In the editor they are orange.",
+            "In 4:3 non cambia niente. Nell'editor sono arancioni."));
         ImGui.PopTextWrapPos();
         ImGui.Spacing();
-        if (ImGui.Button("Sì, mostrali anche al centro"))
+        if (ImGui.Button(W("Yes, show them in the center too", "Sì, mostrali anche al centro")))
         {
             ask.Apply();
             _coreAsk = null;
             ImGui.CloseCurrentPopup();
         }
         ImGui.SameLine();
-        if (ImGui.Button("Annulla"))
+        if (ImGui.Button(W("Cancel", "Annulla")))
         {
             _coreAsk = null;
             ImGui.CloseCurrentPopup();
@@ -1019,11 +1164,11 @@ sealed partial class Editor
     {
         if (L == null) return;
         int core = _doc.Tris.Count(t => t.Core);
-        ImGui.Text($"Tuoi anche al centro 4:3: {core}");
+        ImGui.Text(T($"Yours in the 4:3 center too: {core}", $"Tuoi anche al centro 4:3: {core}"));
         if (core > 0)
         {
             ImGui.SameLine();
-            if (ImGui.SmallButton("Seleziona##core"))
+            if (ImGui.SmallButton(W("Select##core", "Seleziona##core")))
             {
                 _sel.Clear();
                 for (int i = 0; i < _doc.Tris.Count; i++)
@@ -1031,34 +1176,37 @@ sealed partial class Editor
                 FrameSelection();
             }
             ImGui.SameLine();
-            if (ImGui.SmallButton("Togli tutti dal centro"))
+            if (ImGui.SmallButton(W("Remove all from the center", "Togli tutti dal centro")))
             {
                 PushUndo();
                 foreach (var t in _doc.Tris) t.Core = false;
                 Changed();
             }
         }
-        ImGui.Text($"Originali eliminati ovunque: {_doc.Removed.Count}");
-        if (_doc.Removed.Count > 0 && ImGui.SmallButton("Ripristina tutti gli originali eliminati"))
+        ImGui.Text(T($"Originals deleted everywhere: {_doc.Removed.Count}",
+            $"Originali eliminati ovunque: {_doc.Removed.Count}"));
+        if (_doc.Removed.Count > 0 && ImGui.SmallButton(W("Restore all deleted originals",
+            "Ripristina tutti gli originali eliminati")))
         {
             PushUndo();
             _doc.Removed.Clear();
             _retailDirty = true;
             Changed();
         }
-        ImGui.Text($"Originali nascosti nelle bande: {_doc.Hidden.Count}");
+        ImGui.Text(T($"Originals hidden in the bands: {_doc.Hidden.Count}",
+            $"Originali nascosti nelle bande: {_doc.Hidden.Count}"));
         foreach (var h in _doc.Hidden.OrderBy(h => h.Mesh).ThenBy(h => h.Poly).Take(200).ToList())
         {
             ImGui.Text($"{h.Mesh} #{h.Poly}");
             ImGui.SameLine();
-            if (ImGui.SmallButton($"Seleziona##h{h.Mesh}{h.Poly}") && L.MeshByName.TryGetValue(h.Mesh, out var m))
+            if (ImGui.SmallButton(W($"Select##h{h.Mesh}{h.Poly}", $"Seleziona##h{h.Mesh}{h.Poly}")) && L.MeshByName.TryGetValue(h.Mesh, out var m))
             {
                 _sel.Clear();
                 _sel.Add(Key(Kind.Retail, _meshBase[m.Index] + h.Poly));
                 FrameSelection();
             }
             ImGui.SameLine();
-            if (ImGui.SmallButton($"Mostra##h{h.Mesh}{h.Poly}"))
+            if (ImGui.SmallButton(W($"Show##h{h.Mesh}{h.Poly}", $"Mostra##h{h.Mesh}{h.Poly}")))
             {
                 PushUndo();
                 _doc.Hidden.Remove(h);
@@ -1066,8 +1214,9 @@ sealed partial class Editor
                 Changed();
             }
         }
-        ImGui.Text($"Automatici eliminati: {_doc.HiddenRepairs.Count}");
-        if (_doc.HiddenRepairs.Count > 0 && ImGui.SmallButton("Ripristina tutti"))
+        ImGui.Text(T($"Automatic deleted: {_doc.HiddenRepairs.Count}",
+            $"Automatici eliminati: {_doc.HiddenRepairs.Count}"));
+        if (_doc.HiddenRepairs.Count > 0 && ImGui.SmallButton(W("Restore all", "Ripristina tutti")))
         {
             PushUndo();
             _doc.HiddenRepairs.Clear();
@@ -1088,7 +1237,7 @@ sealed partial class Editor
             hover = Describe(Key(kind, index));
             if (_hoverPos.W > 0.5f) hover += $"   ({_hoverPos.X:0}, {_hoverPos.Y:0}, {_hoverPos.Z:0})";
         }
-        ImGui.Text($"Zona {_zone?.Name ?? "-"}   |   {hover}");
+        ImGui.Text(T($"Zone {_zone?.Name ?? "-"}   |   {hover}", $"Zona {_zone?.Name ?? "-"}   |   {hover}"));
         bool longStatus = false;
         if (_status.Length > 0 && _time - _statusTime < (_status.Length > 120 ? 20 : 8))
         {
@@ -1118,18 +1267,18 @@ sealed partial class Editor
     {
         if (_confirmLeave)
         {
-            ImGui.OpenPopup("Salvare?");
+            ImGui.OpenPopup(W("Save changes?", "Salvare?"));
             _confirmLeave = false;
         }
         bool open = true;
-        if (ImGui.BeginPopupModal("Salvare?", ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        if (ImGui.BeginPopupModal(W("Save changes?", "Salvare?"), ref open, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            ImGui.Text("Ci sono modifiche non salvate.");
-            if (ImGui.Button("Salva")) { Save(); LeaveLevel(); ImGui.CloseCurrentPopup(); }
+            ImGui.Text(T("There are unsaved changes.", "Ci sono modifiche non salvate."));
+            if (ImGui.Button(W("Save", "Salva"))) { Save(); LeaveLevel(); ImGui.CloseCurrentPopup(); }
             ImGui.SameLine();
-            if (ImGui.Button("Non salvare")) { LeaveLevel(); ImGui.CloseCurrentPopup(); }
+            if (ImGui.Button(W("Do not save", "Non salvare"))) { LeaveLevel(); ImGui.CloseCurrentPopup(); }
             ImGui.SameLine();
-            if (ImGui.Button("Annulla")) ImGui.CloseCurrentPopup();
+            if (ImGui.Button(W("Cancel", "Annulla"))) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
         }
     }
@@ -1275,7 +1424,7 @@ sealed partial class Editor
             dl.AddRect(a, b, Col(0.4f, 0.7f, 1, 0.9f));
         }
         if (_tool == Tool.Eyedropper)
-            dl.AddText(ImGui.GetIO().MousePos + new Vector2(14, 10), Col(1, 0.9f, 0.3f), "contagocce");
+            dl.AddText(ImGui.GetIO().MousePos + new Vector2(14, 10), Col(1, 0.9f, 0.3f), T("eyedropper", "contagocce"));
         dl.PopClipRect();
     }
 }

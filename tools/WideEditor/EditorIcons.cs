@@ -141,6 +141,7 @@ sealed partial class Editor
     static void Tip(string label, string? help)
     {
         if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort)) return;
+        label = VisibleText(label);
         ImGui.SetTooltip(string.IsNullOrEmpty(help) ? label : $"{label}\n\n{help}");
     }
 
@@ -159,11 +160,11 @@ sealed partial class Editor
         bool hit;
         if (_hasIcons)
         {
-            hit = ImGui.Button($"##{icon}{label}", new Vector2(side));
+            hit = ImGui.Button($"###{icon}{IdOf(label)}", new Vector2(side));
             DrawIcon(ImGui.GetWindowDrawList(), icon, (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2,
                 MathF.Round(side * 0.6f), tint ?? ImGui.GetColorU32(ImGuiCol.Text));
         }
-        else hit = ImGui.Button($"{label}##{icon}", new Vector2(0, side));
+        else hit = ImGui.Button($"{VisibleText(label)}###{icon}{IdOf(label)}", new Vector2(0, side));
         ImGui.PopStyleColor(on ? 3 : 1);
         Tip(label, help);
         return hit;
@@ -179,7 +180,7 @@ sealed partial class Editor
     /// <summary>Normal button with an icon before the text. width -1 = whole row.</summary>
     bool IconTextButton(string icon, string text, string? help = null, float width = 0, bool on = false)
     {
-        string shown = text.Split("##")[0];
+        string shown = VisibleText(text);
         if (!_hasIcons)
         {
             bool plain = ImGui.Button(text, new Vector2(width, 0));
@@ -194,7 +195,7 @@ sealed partial class Editor
             ImGui.PushStyleColor(ImGuiCol.Button, Accent);
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, AccentHover);
         }
-        bool hit = ImGui.Button($"##{text}", new Vector2(w, h));
+        bool hit = ImGui.Button($"###{IdOf(text)}", new Vector2(w, h));
         if (on) ImGui.PopStyleColor(2);
         var min = ImGui.GetItemRectMin();
         var dl = ImGui.GetWindowDrawList();

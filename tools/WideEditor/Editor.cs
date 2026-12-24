@@ -77,7 +77,7 @@ sealed partial class Editor : IDisposable
     Vector4 _hoverPos;
     double _time;
 
-    public Editor(IWindow window, string[] args)
+    public Editor(IWindow window, string[] args, Prefs prefs)
     {
         int gotoArg = Array.IndexOf(args, "--goto");
         if (gotoArg >= 0 && gotoArg + 1 < args.Length) _gotoFile = args[gotoArg + 1];
@@ -96,7 +96,7 @@ sealed partial class Editor : IDisposable
         _gfx = new Gfx(_gl);
         LoadLevelList();
         SetEditorMarker(true);
-        _prefs = Prefs.Load();
+        _prefs = prefs;
         ApplyPrefs();
         _discPath = Env.DiscPath(_prefs.Disc);
         OpenDisc();
@@ -132,7 +132,7 @@ sealed partial class Editor : IDisposable
         _disc?.Dispose();
         _disc = null;
         _discError = null;
-        if (_discPath == null) { _discError = "Nessun disco trovato: sceglilo."; return; }
+        if (_discPath == null) { _discError = T("No disc found: choose one.", "Nessun disco trovato: sceglilo."); return; }
         try
         {
             string path = _discPath;
@@ -144,7 +144,7 @@ sealed partial class Editor : IDisposable
         }
         catch (Exception e)
         {
-            _discError = $"Disco non leggibile: {e.Message}";
+            _discError = T($"Cannot read the disc: {e.Message}", $"Disco non leggibile: {e.Message}");
             _disc?.Dispose();
             _disc = null;
         }
@@ -172,7 +172,8 @@ sealed partial class Editor : IDisposable
         if (task.IsFaulted)
         {
             _screen = Screen.Pick;
-            _discError = $"Errore nel caricare il livello: {task.Exception?.GetBaseException().Message}";
+            _discError = T($"Could not load the level: {task.Exception?.GetBaseException().Message}",
+                $"Errore nel caricare il livello: {task.Exception?.GetBaseException().Message}");
             return;
         }
         (L, _auto) = task.Result;
@@ -217,16 +218,21 @@ sealed partial class Editor : IDisposable
         if (_pendingSlot is { } slot) ApplySlot(slot);
         _pendingSlot = null;
         _screen = Screen.Edit;
-        if (_auto.Error != null) Say($"Riparazioni automatiche non calcolate: {_auto.Error}");
-        else Say($"{L.Name}: {L.Meshes.Count} mesh, {_auto.Tris.Count} triangoli automatici, {_doc.Tris.Count} tuoi.");
+        if (_auto.Error != null) Say(T($"Automatic repairs not computed: {_auto.Error}",
+            $"Riparazioni automatiche non calcolate: {_auto.Error}"));
+        else Say(T($"{L.Name}: {L.Meshes.Count} meshes, {_auto.Tris.Count} automatic triangles, {_doc.Tris.Count} of yours.",
+            $"{L.Name}: {L.Meshes.Count} mesh, {_auto.Tris.Count} triangoli automatici, {_doc.Tris.Count} tuoi."));
     }
 
     static EditDoc LoadDoc(LevelData level)
     {
         string? file = File.Exists(Env.EditsFile(level.Id)) ? Env.EditsFile(level.Id)
             : Env.LiveFiles(level.Id).FirstOrDefault(File.Exists);
-        if (file == null) return new EditDoc();
-        try { return EditDoc.FromJson(File.ReadAllText(file), level); }
+        try
+        {
+            string? json = file != null ? File.ReadAllText(file) : Env.BuiltInEdits(level.Id);
+            return json == null ? new EditDoc() : EditDoc.FromJson(json, level);
+        }
         catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or KeyNotFoundException)
         {
             return new EditDoc();
@@ -238,20 +244,22 @@ sealed partial class Editor : IDisposable
         if (L == null) return;
         string json = _doc.ToJson(L);
         var written = new List<string>();
-        foreach (var file in Env.LiveFiles(L.Id).Prepend(Env.EditsFile(L.Id)))
+        foreach (var file in Env.LiveFiles(L.Id).Prepend(Env.EditsFile(L.Id)).Distinct())
         {
-            if (_doc.Empty && !File.Exists(file)) continue;
+            // An empty file still counts where the game would otherwise use its built-in changes.
+            if (_doc.Empty && !File.Exists(file) && Env.BuiltInEdits(L.Id) == null) continue;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 File.WriteAllText(file, json);
                 written.Add(file);
             }
-            catch (IOException e) { Say($"Non salvato in {file}: {e.Message}"); return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say(T($"Not saved to {file}: {e.Message}", $"Non salvato in {file}: {e.Message}")); return; }
         }
         _dirty = false;
-        Say(written.Count > 0 ? $"Salvato ({_doc.Tris.Count} triangoli). Il gioco aperto lo ricarica da solo."
-            : "Niente da salvare.");
+        Say(written.Count > 0 ? T($"Saved ({_doc.Tris.Count} triangles). A running game reloads it by itself.",
+            $"Salvato ({_doc.Tris.Count} triangoli). Il gioco aperto lo ricarica da solo.")
+            : T("Nothing to save.", "Niente da salvare."));
     }
 
     void Say(string text)
@@ -285,7 +293,7 @@ sealed partial class Editor : IDisposable
         _doc = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         AfterDocSwap();
-        Say("Annullato.");
+        Say(T("Undone.", "Annullato."));
     }
 
     void Redo()
@@ -295,7 +303,7 @@ sealed partial class Editor : IDisposable
         _doc = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         AfterDocSwap();
-        Say("Ripristinato.");
+        Say(T("Redone.", "Ripristinato."));
     }
 
     void AfterDocSwap()
@@ -731,8 +739,8 @@ sealed partial class Editor : IDisposable
         }
         catch (Exception e)
         {
-            Say($"Errore: {e.Message}");
-            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "wideeditor.log"), $"{DateTime.Now}: {e}\n"); }
+            Say(T($"Error: {e.Message}", $"Errore: {e.Message}"));
+            try { File.AppendAllText(App.LogFile, $"{DateTime.Now}: {e}\n"); }
             catch (IOException) { }
         }
         // The 3D pass leaves its own viewport and framebuffer bound: ImGui draws
@@ -789,7 +797,8 @@ sealed partial class Editor : IDisposable
             .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         if (file == null || (DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalSeconds > 3)
         {
-            _followNote = "Il gioco non manda la camera: aprilo in 16:9, dentro un livello.";
+            _followNote = T("The game is not sending its camera: open it in 16:9, inside a level.",
+                "Il gioco non manda la camera: aprilo in 16:9, dentro un livello.");
             return;
         }
         try
@@ -799,7 +808,8 @@ sealed partial class Editor : IDisposable
             int level = r.GetProperty("level").GetInt32();
             if (level != L.Id)
             {
-                _followNote = $"Il gioco è nel livello {level}, l'editor nel {L.Id}.";
+                _followNote = T($"The game is in level {level}, the editor in {L.Id}.",
+                    $"Il gioco è nel livello {level}, l'editor nel {L.Id}.");
                 return;
             }
             var cam = r.GetProperty("cam");
@@ -811,7 +821,7 @@ sealed partial class Editor : IDisposable
                 _zone = z;
                 _lockZone = true;
             }
-            _followNote = $"Segue il gioco (zona {zone}).";
+            _followNote = T($"Following the game (zone {zone}).", $"Segue il gioco (zona {zone}).");
         }
         catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or KeyNotFoundException
             or FormatException) { }

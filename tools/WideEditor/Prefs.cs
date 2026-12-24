@@ -16,8 +16,10 @@ sealed class CameraPref
 sealed class Prefs
 {
     static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
-    static string File => Path.Combine(AppContext.BaseDirectory, "wideeditor.settings.json");
+    static string File => Path.Combine(Env.DataDir, "wideeditor.settings.json");
 
+    /// <summary>"en" or "it"; missing only in files written before the editor had two languages.</summary>
+    public string? Language { get; set; }
     public string? Disc { get; set; }
     public float Text { get; set; } = 1;
     public bool GameView { get; set; } = true;
@@ -61,17 +63,30 @@ sealed class Prefs
         try
         {
             if (System.IO.File.Exists(File))
-                return JsonSerializer.Deserialize<Prefs>(System.IO.File.ReadAllText(File), Options) ?? new Prefs();
+                return FromJson(System.IO.File.ReadAllText(File));
         }
         catch (Exception e) when (e is IOException or JsonException) { }
-        return new Prefs();
+        return new Prefs { Language = Lang.English };
+    }
+
+    /// <summary>New users get English. The editor was Italian only until it had two languages,
+    /// so whoever already has a settings file without one keeps Italian.</summary>
+    public static Prefs FromJson(string json)
+    {
+        var prefs = JsonSerializer.Deserialize<Prefs>(json, Options) ?? new Prefs { Language = Lang.English };
+        prefs.Language ??= Lang.Italian;
+        return prefs;
     }
 
     public string Json() => JsonSerializer.Serialize(this, Options);
 
     public static void Write(string json)
     {
-        try { System.IO.File.WriteAllText(File, json); }
-        catch (IOException) { }
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(File)!);
+            System.IO.File.WriteAllText(File, json);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

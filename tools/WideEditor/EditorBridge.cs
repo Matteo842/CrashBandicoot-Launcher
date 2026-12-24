@@ -102,9 +102,11 @@ sealed partial class Editor
     void MarkBridgeA()
     {
         var geo = SelectionGeo();
-        if (geo.Count == 0) { Say("Seleziona prima il pezzo A (originali, automatici o tuoi)."); return; }
+        if (geo.Count == 0) { Say(T("Select piece A first (originals, automatic or yours).",
+            "Seleziona prima il pezzo A (originali, automatici o tuoi).")); return; }
         _bridgeA = geo;
-        Say($"Pezzo A del ponte: {geo.Count} triangoli. Ora seleziona il pezzo B e premi \"Crea ponte\".");
+        Say(T($"Bridge piece A: {geo.Count} triangles. Now select piece B and press \"Create bridge\".",
+            $"Pezzo A del ponte: {geo.Count} triangoli. Ora seleziona il pezzo B e premi \"Crea ponte\"."));
     }
 
     /// <summary>Bridge from the marked piece A to the selected piece B, between the edges of
@@ -112,7 +114,8 @@ sealed partial class Editor
     void BridgePieces()
     {
         var b = SelectionGeo();
-        if (b.Count == 0) { Say("Seleziona i due pezzi da collegare (o segna prima il pezzo A)."); return; }
+        if (b.Count == 0) { Say(T("Select the two pieces to connect (or mark piece A first).",
+            "Seleziona i due pezzi da collegare (o segna prima il pezzo A).")); return; }
         var a = _bridgeA;
         if (a == null)
         {
@@ -120,7 +123,8 @@ sealed partial class Editor
             var pieces = Pieces(b);
             if (pieces.Count < 2)
             {
-                Say("La selezione è un pezzo solo: seleziona anche l'altro pezzo, oppure segna questo come pezzo A.");
+                Say(T("The selection is a single piece: select the other piece too, or mark this one as piece A.",
+                    "La selezione è un pezzo solo: seleziona anche l'altro pezzo, oppure segna questo come pezzo A."));
                 return;
             }
             a = pieces[0];
@@ -130,7 +134,9 @@ sealed partial class Editor
         var cb = FacingChain(b, a);
         if (ca == null || cb == null)
         {
-            Say($"Non trovo i bordi che si guardano nel pezzo {(ca == null ? "A" : "B")}. Prova con lo strumento Ponte (clic sui vertici).");
+            Say(T($"Cannot find the facing edges in piece {(ca == null ? "A" : "B")}. Try the Bridge tool (click "
+                + "the vertices).",
+                $"Non trovo i bordi che si guardano nel pezzo {(ca == null ? "A" : "B")}. Prova con lo strumento Ponte (clic sui vertici)."));
             return;
         }
         BuildBridge(ca, cb);
@@ -336,7 +342,8 @@ sealed partial class Editor
     void BuildBridge(Chain a, Chain b)
     {
         if (L == null) return;
-        if (a.P.Count < 2 || b.P.Count < 2 || a.Length < 1 || b.Length < 1) { Say("Ogni lato del ponte deve avere almeno 2 vertici."); return; }
+        if (a.P.Count < 2 || b.P.Count < 2 || a.Length < 1 || b.Length < 1) { Say(T("Each side of the bridge needs at least 2 vertices.",
+            "Ogni lato del ponte deve avere almeno 2 vertici.")); return; }
         // Same direction along both edges.
         if (Vector3.Distance(a.P[0], b.P[0]) + Vector3.Distance(a.P[^1], b.P[^1])
             > Vector3.Distance(a.P[0], b.P[^1]) + Vector3.Distance(a.P[^1], b.P[0]))
@@ -361,14 +368,15 @@ sealed partial class Editor
             hi = Vector2.Max(t.Uv[0], Vector2.Max(t.Uv[1], t.Uv[2]));
             axes = TexelAxes(t.P, t.Uv);
         }
-        else { Say("Non trovo una texture: prendi un pennello col contagocce."); return; }
-        if (!L.MeshByName.ContainsKey(mesh)) { Say("La texture non è utilizzabile."); return; }
+        else { Say(T("No texture found: pick a brush with the eyedropper.",
+            "Non trovo una texture: prendi un pennello col contagocce.")); return; }
+        if (!L.MeshByName.ContainsKey(mesh)) { Say(T("This texture cannot be used.", "La texture non è utilizzabile.")); return; }
         var tile = hi - lo;
         float tileU = axes is { } ax && tile.X >= 1 ? ax.U.Length() * tile.X : 600;
         float tileV = axes is { } ay && tile.Y >= 1 ? ay.V.Length() * tile.Y : 600;
         float gap = 0;
         for (int i = 0; i <= 8; i++) gap += Vector3.Distance(a.At(i / 8f).Pos, b.At(i / 8f).Pos) / 9;
-        if (gap < 1) { Say("I due lati si toccano già."); return; }
+        if (gap < 1) { Say(T("The two sides already touch.", "I due lati si toccano già.")); return; }
         int along = _bridgeAlong > 0 ? _bridgeAlong : Math.Clamp((int)MathF.Round((a.Length + b.Length) / 2 / Math.Max(tileU, 1)), 1, 64);
         int across = _bridgeAcross > 0 ? _bridgeAcross : Math.Clamp((int)MathF.Round(gap / Math.Max(tileV, 1)), 1, 64);
 
@@ -433,8 +441,11 @@ sealed partial class Editor
             _doc.Tris.Add(t);
         }
         Changed();
-        Say($"Ponte creato: {along} x {across} celle ({made.Count} triangoli tuoi, selezionati). "
-            + "Se la texture va storta prova \"Gira angoli\"/specchia, o cambia le celle e rifallo (Ctrl+Z).");
+        Say(T($"Bridge created: {along} x {across} cells ({made.Count} triangles of yours, selected). If "
+            + "the texture runs the wrong way, try \"Turn corners\" or mirror it, or change the cells and "
+            + "redo it (Ctrl+Z).",
+            $"Ponte creato: {along} x {across} celle ({made.Count} triangoli tuoi, selezionati). "
+            + "Se la texture va storta prova \"Gira angoli\"/specchia, o cambia le celle e rifallo (Ctrl+Z)."));
     }
 
     // ---- Bridge tool: clicked vertices ----
@@ -443,14 +454,15 @@ sealed partial class Editor
     {
         Vector3? p = _snapVerts && _snapHit is { } snap ? snap
             : _hoverPos.W > 0.5f ? new Vector3(_hoverPos.X, _hoverPos.Y, _hoverPos.Z) : null;
-        if (p is not { } point) { Say("Ponte: clicca su un vertice o su una superficie."); return; }
+        if (p is not { } point) { Say(T("Bridge: click a vertex or a surface.",
+            "Ponte: clicca su un vertice o su una superficie.")); return; }
         _bridgePts[_bridgeSide].Add(point);
     }
 
     void BridgeNext()
     {
         var side = _bridgePts[_bridgeSide];
-        if (side.Count < 2) { Say("Servono almeno 2 vertici per lato."); return; }
+        if (side.Count < 2) { Say(T("Each side needs at least 2 vertices.", "Servono almeno 2 vertici per lato.")); return; }
         if (_bridgeSide == 0) { _bridgeSide = 1; return; }
         var scene = SceneGeo(false);
         var a = DescribeChain([.. _bridgePts[0]], scene, Centre(_bridgePts[1]));
@@ -478,47 +490,60 @@ sealed partial class Editor
 
     void BridgeOptions()
     {
-        ImGui.Checkbox("Curvo (segue le pendenze dei due lati)", ref _bridgeCurve);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Spento: altezza in linea retta da un lato all'altro.");
+        ImGui.Checkbox(W("Curved (follows the slope of both sides)", "Curvo (segue le pendenze dei due lati)"), ref _bridgeCurve);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Off: height in a straight line from one side to the other.",
+            "Spento: altezza in linea retta da un lato all'altro."));
         ImGui.SetNextItemWidth(60 * S);
         ImGui.DragInt("##bal", ref _bridgeAlong, 0.1f, 0, 64, _bridgeAlong == 0 ? "auto" : "%d");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Celle lungo i bordi (0 = dalla grandezza della texture).");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Cells along the edges (0 = from the texture size).",
+            "Celle lungo i bordi (0 = dalla grandezza della texture)."));
         ImGui.SameLine();
         ImGui.SetNextItemWidth(60 * S);
-        ImGui.DragInt("celle (lungo, attraverso)##bac", ref _bridgeAcross, 0.1f, 0, 64, _bridgeAcross == 0 ? "auto" : "%d");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Celle da un lato all'altro (0 = dalla grandezza della texture).");
+        ImGui.DragInt(W("cells (along, across)##bac", "celle (lungo, attraverso)##bac"), ref _bridgeAcross, 0.1f, 0, 64, _bridgeAcross == 0 ? "auto" : "%d");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Cells from one side to the other (0 = from the texture size).",
+            "Celle da un lato all'altro (0 = dalla grandezza della texture)."));
     }
 
     void BridgeToolPanel()
     {
         ImGui.Indent();
         ImGui.TextWrapped(_bridgeSide == 0
-            ? $"Lato A: clic sui vertici in fila ({_bridgePts[0].Count}). Invio: passa al lato B."
-            : $"Lato B: clic sui vertici in fila ({_bridgePts[1].Count}). Invio: crea il ponte.");
-        if (ImGui.Button(_bridgeSide == 0 ? "Passa al lato B (Invio)" : "Crea ponte (Invio)")) BridgeNext();
-        if (ImGui.Button("Togli ultimo (Backspace)")) BridgeUndoPoint();
+            ? T($"Side A: click the vertices in a row ({_bridgePts[0].Count}). Enter: go to side B.",
+                $"Lato A: clic sui vertici in fila ({_bridgePts[0].Count}). Invio: passa al lato B.")
+            : T($"Side B: click the vertices in a row ({_bridgePts[1].Count}). Enter: create the bridge.",
+                $"Lato B: clic sui vertici in fila ({_bridgePts[1].Count}). Invio: crea il ponte."));
+        if (ImGui.Button(_bridgeSide == 0 ? W("Go to side B (Enter)", "Passa al lato B (Invio)") : W("Create bridge (Enter)", "Crea ponte (Invio)"))) BridgeNext();
+        if (ImGui.Button(W("Remove last (Backspace)", "Togli ultimo (Backspace)"))) BridgeUndoPoint();
         ImGui.SameLine();
-        if (ImGui.Button("Ricomincia")) BridgeReset();
+        if (ImGui.Button(W("Start over", "Ricomincia"))) BridgeReset();
         BridgeOptions();
-        ImGui.TextDisabled(_brush != null ? "Texture: il pennello." : "Texture: quella del bordo A (o prendi un pennello).");
+        ImGui.TextDisabled(_brush != null ? T("Texture: the brush.", "Texture: il pennello.") : T("Texture: the one of edge A (or pick a brush).",
+            "Texture: quella del bordo A (o prendi un pennello)."));
         ImGui.Unindent();
     }
 
     void BridgeSelectionSection()
     {
-        ImGui.SeparatorText("Ponte tra due pezzi");
-        if (ImGui.Button("Questo è il pezzo A")) MarkBridgeA();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Ricorda la selezione come primo lato del ponte.\nPoi seleziona l'altro pezzo e premi Crea ponte.");
+        ImGui.SeparatorText(T("Bridge between two pieces", "Ponte tra due pezzi"));
+        if (ImGui.Button(W("This is piece A", "Questo è il pezzo A"))) MarkBridgeA();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Remembers the selection as the first side of the bridge.\nThen select the other piece and "
+            + "press Create bridge.",
+            "Ricorda la selezione come primo lato del ponte.\nPoi seleziona l'altro pezzo e premi Crea ponte."));
         if (_bridgeA != null)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled($"A: {_bridgeA.Count} tri.");
+            ImGui.TextDisabled(T($"A: {_bridgeA.Count} tris.", $"A: {_bridgeA.Count} tri."));
             ImGui.SameLine();
-            if (ImGui.SmallButton("togli##bridgeA")) _bridgeA = null;
+            if (ImGui.SmallButton(W("clear##bridgeA", "togli##bridgeA"))) _bridgeA = null;
         }
-        if (ImGui.Button(_bridgeA != null ? "Crea ponte dal pezzo A alla selezione" : "Crea ponte tra i 2 pezzi selezionati", new Vector2(-1, 0))) BridgePieces();
+        if (ImGui.Button(_bridgeA != null ? W("Create bridge from piece A to the selection",
+            "Crea ponte dal pezzo A alla selezione") : W("Create bridge between the 2 selected pieces",
+            "Crea ponte tra i 2 pezzi selezionati"), new Vector2(-1, 0))) BridgePieces();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Riempie lo spazio tra i bordi dei due pezzi che si guardano, attaccato ai loro vertici.\nSeleziona i due pezzi insieme (Ctrl+clic, doppio clic per il pezzo intero), oppure segna prima il pezzo A.\nTexture: pennello, se c'è, altrimenti quella del pezzo A.");
+            ImGui.SetTooltip(T("Fills the space between the facing edges of the two pieces, attached to their vertices.\nSelect "
+                + "both pieces together (Ctrl+click, double-click for the whole piece), or mark piece A first.\nTexture: "
+                + "the brush if there is one, otherwise the one of piece A.",
+                "Riempie lo spazio tra i bordi dei due pezzi che si guardano, attaccato ai loro vertici.\nSeleziona i due pezzi insieme (Ctrl+clic, doppio clic per il pezzo intero), oppure segna prima il pezzo A.\nTexture: pennello, se c'è, altrimenti quella del pezzo A."));
         BridgeOptions();
     }
 
@@ -541,7 +566,9 @@ sealed partial class Editor
                 dl.AddLine(last, target, col, 1.5f * _ui);
             }
         }
-        dl.AddText(ImGui.GetIO().MousePos + new Vector2(14, 10), Col(0.4f, 1, 0.6f), _bridgeSide == 0 ? "ponte: lato A" : "ponte: lato B");
+        dl.AddText(ImGui.GetIO().MousePos + new Vector2(14, 10), Col(0.4f, 1, 0.6f), _bridgeSide == 0 ? T("bridge: side A",
+            "ponte: lato A") : T("bridge: side B",
+            "ponte: lato B"));
     }
 
     /// <summary>Piece A of a bridge outlined in orange while it waits for piece B.</summary>

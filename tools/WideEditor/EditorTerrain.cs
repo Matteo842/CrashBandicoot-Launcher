@@ -191,20 +191,27 @@ sealed partial class Editor
                 if (SideOf(all, edges, i, k) is { } f) front.Add(f);
             }
         }
-        if (sources == 0) { Say("Seleziona prima il terreno da estendere (originali, automatici o tuoi)."); return; }
+        if (sources == 0) { Say(T("Select the terrain to extend first (originals, automatic or yours).",
+            "Seleziona prima il terreno da estendere (originali, automatici o tuoi).")); return; }
         // Holes first, on every open edge (the side filter would break their rings).
         var holes = HoleEdges(front);
         int lone = front.Count(f => f.Lone && !holes.Contains(f));
         int open = front.Count;
         front = [.. front.Where(f => !holes.Contains(f) && (_extendLone || !f.Lone) && FacesSide(f))];
-        string skipped = (holes.Count > 0 ? $" {holes.Count} bordi di buchi interni saltati." : "")
-            + (lone > 0 && !_extendLone ? $" {lone} bordi di triangoli isolati saltati." : "");
+        string skipped = (holes.Count > 0 ? T($" {holes.Count} edges of inner holes skipped.",
+            $" {holes.Count} bordi di buchi interni saltati.") : "")
+            + (lone > 0 && !_extendLone ? T($" {lone} edges of lone triangles skipped.",
+                $" {lone} bordi di triangoli isolati saltati.") : "");
         if (front.Count == 0)
         {
-            Say(untextured == sources ? "Questi triangoli non hanno una texture del gioco da continuare."
-                : open == 0 ? "Nessun bordo libero da estendere: i bordi della selezione toccano già altri triangoli."
-                    + " Elimina prima gli automatici che li coprono, oppure seleziona le celle del bordo."
-                : "Nessun bordo da estendere" + (_extendSide != ExtendSide.All ? " rivolto dal lato scelto." : ".") + skipped);
+            Say(untextured == sources ? T("These triangles have no game texture to continue.",
+                "Questi triangoli non hanno una texture del gioco da continuare.")
+                : open == 0 ? T("No free edge to extend: the edges of the selection already touch other triangles. Delete "
+                    + "the automatic ones covering them first, or select the cells along the edge.",
+                    "Nessun bordo libero da estendere: i bordi della selezione toccano già altri triangoli."
+                    + " Elimina prima gli automatici che li coprono, oppure seleziona le celle del bordo.")
+                : T($"No edge to extend{(_extendSide != ExtendSide.All ? " facing the chosen side." : ".")}{skipped}",
+                    "Nessun bordo da estendere" + (_extendSide != ExtendSide.All ? " rivolto dal lato scelto." : ".") + skipped));
             return;
         }
 
@@ -276,7 +283,8 @@ sealed partial class Editor
         }
         if (made.Count == 0)
         {
-            Say("Nessuna cella creata: oltre il bordo c'è già altra geometria, oppure le celle verrebbero storte." + skipped);
+            Say(T($"No cell created: there is already geometry beyond the edge, or the cells would come out twisted.{skipped}",
+                "Nessuna cella creata: oltre il bordo c'è già altra geometria, oppure le celle verrebbero storte." + skipped));
             return;
         }
         _sel.Clear();
@@ -286,9 +294,12 @@ sealed partial class Editor
             _doc.Tris.Add(t);
         }
         Changed();
-        Say($"Terreno esteso da {edgeCount} bordi, fino a {_extendSteps} celle ({made.Count} triangoli tuoi, selezionati)."
+        Say(T($"Terrain extended from {edgeCount} edges, up to {_extendSteps} cells ({made.Count} triangles "
+            + $"of yours, selected).{(stopped > 0 ? $" {stopped} rows stopped early (over other geometry or twisted cells)." : "")}{skipped} "
+            + "Press again to go farther, or use Sculpt to adjust the heights.",
+            $"Terreno esteso da {edgeCount} bordi, fino a {_extendSteps} celle ({made.Count} triangoli tuoi, selezionati)."
             + (stopped > 0 ? $" {stopped} file fermate prima (sopra altra geometria o celle storte)." : "")
-            + skipped + " Premi ancora per allungare, oppure usa Scolpisci per sistemare le altezze.");
+            + skipped + " Premi ancora per allungare, oppure usa Scolpisci per sistemare le altezze."));
     }
 
     /// <summary>Ground triangles bucketed on the X/Z plane, to ask whether a point has
@@ -492,7 +503,7 @@ sealed partial class Editor
 
     void StartSculpt()
     {
-        if (_hoverPos.W < 0.5f) { Say("Scolpisci: clicca su una superficie."); return; }
+        if (_hoverPos.W < 0.5f) { Say(T("Sculpt: click a surface.", "Scolpisci: clicca su una superficie.")); return; }
         BeginChange();
         _sculptY0 = _hoverPos.Y;
         _sculptGroup = _doc.NextGroup++;
@@ -644,7 +655,8 @@ sealed partial class Editor
                             queue.Enqueue(j);
                         }
         }
-        Say($"Selezionati i pezzi collegati: +{_sel.Count - before} triangoli ({_sel.Count} in tutto).");
+        Say(T($"Linked pieces selected: +{_sel.Count - before} triangles ({_sel.Count} in total).",
+            $"Selezionati i pezzi collegati: +{_sel.Count - before} triangoli ({_sel.Count} in tutto)."));
     }
 
     /// <summary>All automatic repairs of the meshes the selected automatics come from.</summary>
@@ -657,7 +669,8 @@ sealed partial class Editor
             if (_auto.Ranges.TryGetValue(m, out var r))
                 for (int i = r.Start; i < r.Start + r.Count; i++)
                     if (_showOff || !off(_auto.Tris[i])) _sel.Add(Key(Kind.Auto, i));
-        Say($"Tutti gli automatici di {string.Join(", ", meshes.Select(m => m.Name))}: {_sel.Count} selezionati.");
+        Say(T($"All automatic triangles of {string.Join(", ", meshes.Select(m => m.Name))}: {_sel.Count} selected.",
+            $"Tutti gli automatici di {string.Join(", ", meshes.Select(m => m.Name))}: {_sel.Count} selezionati."));
     }
 
     /// <summary>Box selection through the scene: every triangle whose centre is in the box,
@@ -686,58 +699,75 @@ sealed partial class Editor
         {
             if (ImGui.RadioButton(label, _sculptMode == m)) _sculptMode = m;
         }
-        Mode(SculptMode.Raise, "Alza");
+        Mode(SculptMode.Raise, W("Raise", "Alza"));
         ImGui.SameLine();
-        Mode(SculptMode.Lower, "Abbassa");
+        Mode(SculptMode.Lower, W("Lower", "Abbassa"));
         ImGui.SameLine();
-        Mode(SculptMode.Smooth, "Liscia");
+        Mode(SculptMode.Smooth, W("Smooth", "Liscia"));
         ImGui.SameLine();
-        Mode(SculptMode.Flatten, "Appiattisci");
+        Mode(SculptMode.Flatten, W("Flatten", "Appiattisci"));
         ImGui.SetNextItemWidth(150 * S);
-        ImGui.SliderFloat("raggio", ref _sculptRadius, 50, 8000, "%.0f", ImGuiSliderFlags.Logarithmic);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Anche Ctrl+rotella sulla vista.");
+        ImGui.SliderFloat(W("radius", "raggio"), ref _sculptRadius, 50, 8000, "%.0f", ImGuiSliderFlags.Logarithmic);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Also Ctrl+wheel over the view.",
+            "Anche Ctrl+rotella sulla vista."));
         ImGui.SetNextItemWidth(150 * S);
-        ImGui.SliderFloat("forza", ref _sculptStrength, 0.05f, 2, "%.2f");
-        ImGui.Checkbox("Rendi miei gli automatici toccati", ref _sculptAutos);
+        ImGui.SliderFloat(W("strength", "forza"), ref _sculptStrength, 0.05f, 2, "%.2f");
+        ImGui.Checkbox(W("Make touched automatic ones mine", "Rendi miei gli automatici toccati"), ref _sculptAutos);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Gli automatici sotto il pennello si spengono e diventano tuoi triangoli uguali,\ncosì il terreno generato si può modellare.");
-        ImGui.Checkbox("Non muovere i vertici sugli originali", ref _sculptLockOriginals);
+            ImGui.SetTooltip(T("The automatic triangles under the brush are switched off and become identical triangles of "
+                + "yours,\nso the generated terrain can be sculpted.",
+                "Gli automatici sotto il pennello si spengono e diventano tuoi triangoli uguali,\ncosì il terreno generato si può modellare."));
+        ImGui.Checkbox(W("Do not move vertices on originals", "Non muovere i vertici sugli originali"), ref _sculptLockOriginals);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("I vertici che toccano la scena originale restano fermi:\nil terreno nuovo resta attaccato al bordo senza fessure.");
-        ImGui.TextDisabled("Ctrl: al contrario. Shift: liscia.");
+            ImGui.SetTooltip(T("Vertices touching the original scene stay still:\nthe new terrain stays attached to the edge "
+                + "without gaps.",
+                "I vertici che toccano la scena originale restano fermi:\nil terreno nuovo resta attaccato al bordo senza fessure."));
+        ImGui.TextDisabled(T("Ctrl: invert. Shift: smooth.", "Ctrl: al contrario. Shift: liscia."));
         ImGui.Unindent();
     }
 
     void TerrainSelectionSection()
     {
-        ImGui.SeparatorText("Terreno");
-        if (ImGui.Button("Estendi il bordo", new Vector2(-1, 0))) ExtendTerrain();
+        ImGui.SeparatorText(T("Terrain", "Terreno"));
+        if (ImGui.Button(W("Extend the edge", "Estendi il bordo"), new Vector2(-1, 0))) ExtendTerrain();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("I bordi liberi della selezione (dove non c'è altro attaccato) continuano con nuove celle,\n"
+            ImGui.SetTooltip(T("The free edges of the selection (with nothing else attached) continue with new cells,\nas "
+                + "big as the one behind them, mirrored texture (no seams), continuing height.\nWorks from originals, "
+                + "automatic or yours: select the cells along the edge (or the whole piece with L).\nFirst delete "
+                + "the bad automatic ones covering that edge.",
+                "I bordi liberi della selezione (dove non c'è altro attaccato) continuano con nuove celle,\n"
                 + "grandi come quella dietro, texture specchiata (niente righe), altezza che continua.\n"
                 + "Funziona da originali, automatici o tuoi: seleziona le celle del bordo (o tutto il pezzo con L).\n"
-                + "Prima elimina gli automatici brutti che coprono quel bordo.");
+                + "Prima elimina gli automatici brutti che coprono quel bordo."));
         ImGui.SetNextItemWidth(110 * S);
-        ImGui.SliderInt("celle##ext", ref _extendSteps, 1, 30);
-        string[] slopes = ["Continua la pendenza", "Pendenza che si spegne", "Piatta"];
+        ImGui.SliderInt(W("cells##ext", "celle##ext"), ref _extendSteps, 1, 30);
+        string[] slopes = [T("Continue the slope", "Continua la pendenza"), T("Slope that fades out", "Pendenza che si spegne"), T("Flat", "Piatta")];
         int slope = (int)_extendSlope;
         ImGui.SetNextItemWidth(220 * S);
-        if (ImGui.Combo("altezza##ext", ref slope, slopes, slopes.Length)) _extendSlope = (ExtendSlope)slope;
-        string[] sides = ["Verso le bande (sinistra e destra)", "Solo verso sinistra", "Solo verso destra", "Solo lontano dalla camera", "Tutti i bordi liberi"];
+        if (ImGui.Combo(W("height##ext", "altezza##ext"), ref slope, slopes, slopes.Length)) _extendSlope = (ExtendSlope)slope;
+        string[] sides = [T("Toward the bands (left and right)", "Verso le bande (sinistra e destra)"), T("Only to the left", "Solo verso sinistra"), T("Only to the right",
+            "Solo verso destra"), T("Only away from the camera",
+            "Solo lontano dalla camera"), T("All free edges",
+            "Tutti i bordi liberi")];
         int side = (int)_extendSide;
         ImGui.SetNextItemWidth(220 * S);
-        if (ImGui.Combo("lato##ext", ref side, sides, sides.Length)) _extendSide = (ExtendSide)side;
-        ImGui.Checkbox("Anche da triangoli isolati", ref _extendLone);
+        if (ImGui.Combo(W("side##ext", "lato##ext"), ref side, sides, sides.Length)) _extendSide = (ExtendSide)side;
+        ImGui.Checkbox(W("From lone triangles too", "Anche da triangoli isolati"), ref _extendLone);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Di solito si estendono solo le celle a quad (2 triangoli): i triangoli da soli\nfanno punte e texture stirate. I bordi dei buchi interni non si estendono mai.");
-        if (ImGui.Button("Seleziona collegati (L)")) SelectLinked();
+            ImGui.SetTooltip(T("Normally only quad cells (2 triangles) are extended: lone triangles\nmake spikes and stretched "
+                + "textures. The edges of inner holes are never extended.",
+                "Di solito si estendono solo le celle a quad (2 triangoli): i triangoli da soli\nfanno punte e texture stirate. I bordi dei buchi interni non si estendono mai."));
+        if (ImGui.Button(W("Select linked (L)", "Seleziona collegati (L)"))) SelectLinked();
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Aggiunge tutto ciò che è attaccato alla selezione: tuoi con tuoi,\nautomatici con automatici della stessa mesh, originali nella loro mesh.");
+            ImGui.SetTooltip(T("Adds everything attached to the selection: yours with yours,\nautomatic with automatic of "
+                + "the same mesh, originals within their mesh.",
+                "Aggiunge tutto ciò che è attaccato alla selezione: tuoi con tuoi,\nautomatici con automatici della stessa mesh, originali nella loro mesh."));
         if (_sel.Any(k => KindOf(k) == Kind.Auto))
         {
             ImGui.SameLine();
-            if (ImGui.Button("Automatici della mesh")) SelectMeshAutos();
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Tutti gli automatici della stessa mesh, anche lontani (per eliminarli in blocco).");
+            if (ImGui.Button(W("Automatic of the mesh", "Automatici della mesh"))) SelectMeshAutos();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("All automatic triangles of the same mesh, even far away (to delete them all at once).",
+                "Tutti gli automatici della stessa mesh, anche lontani (per eliminarli in blocco)."));
         }
     }
 
@@ -758,10 +788,10 @@ sealed partial class Editor
         var mode = Shift ? SculptMode.Smooth : _sculptMode;
         string label = mode switch
         {
-            SculptMode.Raise => Ctrl ? "abbassa" : "alza",
-            SculptMode.Lower => Ctrl ? "alza" : "abbassa",
-            SculptMode.Smooth => "liscia",
-            _ => "appiattisci",
+            SculptMode.Raise => Ctrl ? T("lower", "abbassa") : T("raise", "alza"),
+            SculptMode.Lower => Ctrl ? T("raise", "alza") : T("lower", "abbassa"),
+            SculptMode.Smooth => T("smooth", "liscia"),
+            _ => T("flatten", "appiattisci"),
         };
         dl.AddText(ImGui.GetIO().MousePos + new Vector2(14, 10), Col(1, 0.7f, 0.2f), label);
     }

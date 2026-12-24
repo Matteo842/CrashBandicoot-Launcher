@@ -52,14 +52,15 @@ sealed partial class Editor
         if (_screen == Screen.Edit && L != null && L.Id == slot.Level)
         {
             ApplySlot(slot);
-            Say("Camera presa dal gioco (F12).");
+            Say(T("Camera taken from the game (F12).", "Camera presa dal gioco (F12)."));
             return;
         }
         if (_screen == Screen.Loading) return;
         var level = _levels.FirstOrDefault(l => l.Id == slot.Level);
         if (level.Name == null || _disc == null)
         {
-            Say($"Il gioco è nel livello {slot.Level}: non si può aprire qui.");
+            Say(T($"The game is in level {slot.Level}: it cannot be opened here.",
+                $"Il gioco è nel livello {slot.Level}: non si può aprire qui."));
             return;
         }
         if (_dirty) Save();
