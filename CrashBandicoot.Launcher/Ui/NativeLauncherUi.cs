@@ -88,7 +88,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
     string _status = "";
     string _statusKind = "";
     string _discPath = "";
-    string _version = "v2.9";
+    string _version = "v3.0";
     bool _disposed;
     readonly LauncherGamepad _pad = new();
 
