@@ -33,6 +33,20 @@ public sealed unsafe class VkSwapchain : IDisposable
     /// <summary>Called with the surface's own size when it reports none (0xFFFFFFFF).</summary>
     public Func<(int w, int h)>? FallbackSize { get; set; }
 
+    /// <summary>
+    /// Makes a new surface for the same window. Set by hosts that do not call
+    /// <see cref="ReplaceSurface"/> themselves (desktop): a lost surface is then
+    /// replaced here. Without it the picture stayed frozen while the game ran on.
+    /// </summary>
+    public Func<SurfaceKHR>? SurfaceFactory { get; set; }
+
+    long _brokenSince, _lastSurfaceTry;
+    int _problemsLogged;
+
+    // Developer switch: CRASH_VK_FAIL=surface loses the surface every 300 frames.
+    static readonly bool TestSurfaceLoss = Environment.GetEnvironmentVariable("CRASH_VK_FAIL") == "surface";
+    int _testFrames;
+
     public VkSwapchain(VkGpu gpu, SurfaceKHR surface)
     {
         _gpu = gpu;
@@ -88,9 +102,55 @@ public sealed unsafe class VkSwapchain : IDisposable
     /// <summary>Rebuild if stale. False while the surface has no drawable size.</summary>
     public bool EnsureValid()
     {
+        if (TestSurfaceLoss && ++_testFrames % 300 == 0) MarkSurfaceLost();
         if (!_stale && _swapchain.Handle != 0) return true;
+        if (SurfaceFactory != null && SurfaceLost && !TryReplaceSurface()) return false;
         if (_surface.Handle == 0) return false;
-        return Recreate();
+        bool valid = Recreate();
+        if (SurfaceFactory != null) NoteResult(valid);
+        return valid;
+    }
+
+    /// <summary>A visible window without a swapchain for this long gets a new surface too.</summary>
+    const int BrokenMs = 2000;
+
+    void NoteResult(bool valid)
+    {
+        var size = FallbackSize?.Invoke() ?? (0, 0);
+        // Minimized: no size, no swapchain, nothing wrong.
+        if (valid || size.w <= 0 || size.h <= 0) { _brokenSince = 0; return; }
+        long now = Environment.TickCount64;
+        if (_brokenSince == 0) _brokenSince = now;
+        else if (now - _brokenSince > BrokenMs)
+        {
+            _brokenSince = 0;
+            LogProblem("no swapchain for 2 s on a visible window");
+            MarkSurfaceLost();
+        }
+    }
+
+    bool TryReplaceSurface()
+    {
+        long now = Environment.TickCount64;
+        if (_lastSurfaceTry != 0 && now - _lastSurfaceTry < 250) return false;
+        _lastSurfaceTry = now;
+        try
+        {
+            ReplaceSurface(SurfaceFactory!);
+            LogProblem("window surface lost, made a new one");
+            return true;
+        }
+        catch (Exception e)
+        {
+            SurfaceLost = true;
+            LogProblem($"window surface lost, new one failed: {e.Message}");
+            return false;
+        }
+    }
+
+    void LogProblem(string text)
+    {
+        if (_problemsLogged++ < 30) Console.Error.WriteLine($"[VkBackend] {text}");
     }
 
     bool Recreate()
@@ -101,7 +161,10 @@ public sealed unsafe class VkSwapchain : IDisposable
         var capsResult = khr.GetPhysicalDeviceSurfaceCapabilities(_gpu.Physical, _surface, &caps);
         if (capsResult == Result.ErrorSurfaceLostKhr) SurfaceLost = true;
         if (capsResult != Result.Success)
+        {
+            LogProblem($"surface capabilities: {capsResult}");
             return false;
+        }
 
         uint w = caps.CurrentExtent.Width, h = caps.CurrentExtent.Height;
         if (w == uint.MaxValue || h == uint.MaxValue)
@@ -152,7 +215,7 @@ public sealed unsafe class VkSwapchain : IDisposable
         if (result == Result.ErrorSurfaceLostKhr || result == Result.ErrorNativeWindowInUseKhr) SurfaceLost = true;
         if (result != Result.Success)
         {
-            Console.WriteLine($"[VkBackend] vkCreateSwapchainKHR failed ({result})");
+            LogProblem($"vkCreateSwapchainKHR failed ({result})");
             return false;
         }
         _swapchain = fresh;

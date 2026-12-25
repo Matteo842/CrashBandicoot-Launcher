@@ -852,7 +852,7 @@ public static partial class FramePacing
     public static double LastDtMs => _exactTicks * 1000.0 / TicksPerSecond;
 
     public static bool WantsUnlock =>
-        !ForceOriginal && ConfigManager.View.FrameRate != ViewConfig.FrameRateOriginal;
+        !ForceOriginal && (ConfigManager.View.FrameRate != ViewConfig.FrameRateOriginal || FreeCam.Active);
 
     /// <summary>
     /// While a level is still settling (skip frames + hold), cap presents at

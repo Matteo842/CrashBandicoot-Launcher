@@ -128,6 +128,13 @@ public static class GpuHle
     /// <summary>#189: the intro (lid 56) and the ending (lid 57) cutscenes are shown in 16:9.</summary>
     static bool IsWideCinema(uint lid) => lid is 56u or 57u;
 
+    /// <summary>
+    /// Free camera (<see cref="Host.FreeCam"/>): the native-wide passes cover the whole frame,
+    /// not only the bands beside the 4:3 core, and the retail world primitives are dropped.
+    /// Changes only between two frames' draws (DrawNativeWideWorld).
+    /// </summary>
+    public static bool NativeWideWholeFrame;
+
     /// <summary>Call once per frame (e.g. PutDrawEnv) before GTE draws.</summary>
     public static void RefreshWideFov()
     {

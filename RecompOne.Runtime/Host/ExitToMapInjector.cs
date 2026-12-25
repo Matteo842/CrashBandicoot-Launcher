@@ -28,6 +28,7 @@ public static class ExitToMapInjector
 
     public static void Begin()
     {
+        FreeCam.Stop();
         _phase = Phase.StartDown;
         // Short pulse — pause is edge-triggered; holding Start too long is unnecessary.
         _framesLeft = 2;
@@ -55,7 +56,7 @@ public static class ExitToMapInjector
             return;
         }
 
-        if (!MuteGameplay) return;
+        if (!MuteGameplay && !FreeCam.Active) return;
         Controller.State = 0xFFFF;
         Controller.State2 = 0xFFFF;
     }

@@ -11,6 +11,8 @@
 // which GOOL events to Crash are dropped while flying (default: all). STATE=<slotN.state> loads
 // a save state at frame STATEAT (default 120): the exact place and camera of a player's screenshot.
 // PACELOG=1 turns on the FramePacing diagnostics log. CAMTRACE=1 logs every CamFollow. SNAPFROM=<frame> skips captures before that frame.
+// FREECAM="<frame>:r,u,f,yaw,pitch|r,u,f,yaw,pitch|...": from that frame the free camera, game stopped, at each
+// offset from the game's camera (metres, 4096 = full turn): captures cam0.png (the game's view), cam1.png, ... and ends.
 // Uses its own config/save directory under the output folder; GodMode stays off.
 using System.Reflection;
 using System.Runtime.Loader;
@@ -83,9 +85,9 @@ int titleMenuRenders = 0;
 if (Environment.GetEnvironmentVariable("PACELOG") == "1") ConfigManager.View.SetBool("Diagnostics.FramePacing", true);
 // CAMTRACE=1 writes state/logs/camtrace.txt (one line per CamFollow: progress, LevelUpdate branch, cam_speed).
 if (Environment.GetEnvironmentVariable("CAMTRACE") == "1") FramePacing.CameraTrace = true;
-// VIEWBOOL=<Key,...>: turn on ViewConfig bool settings (e.g. GemSparkle, #244).
+// VIEWBOOL=<Key,...>: turn on ViewConfig bool settings (e.g. GemSparkle, #244); !Key turns one off.
 foreach (string key in (Environment.GetEnvironmentVariable("VIEWBOOL") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
-    ConfigManager.View.SetBool(key, true);
+    ConfigManager.View.SetBool(key.TrimStart('!'), !key.StartsWith('!'));
 // POKE=<hexaddr>=<hexval>,...: RAM words written before every render (e.g. 80061988=3FFFFFFE owns every gem).
 var pokes = (Environment.GetEnvironmentVariable("POKE") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
     .Select(p => p.Split('=')).Select(p => (Addr: Convert.ToUInt32(p[0], 16), Value: Convert.ToUInt32(p[1], 16))).ToArray();
@@ -173,6 +175,11 @@ using var svtxHook = hideIds.Count > 0 || sizeSpec.Length == 2
     : null;
 const string Alpha = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!";
 static string Eid(uint e) => new([.. new[] { 25, 19, 13, 7, 1 }.Select(s => Alpha[(int)(e >> s) & 63])]);
+
+string[] freeCamSpec = (Environment.GetEnvironmentVariable("FREECAM") ?? "").Split(':');
+int freeCamAt = freeCamSpec.Length == 2 ? int.Parse(freeCamSpec[0]) : 0, freeCamRenders = 0, freeCamWait = 0;
+double[][]? freeCam = freeCamSpec.Length == 2
+    ? [.. freeCamSpec[1].Split('|').Select(o => o.Split(',').Select(v => double.Parse(v, Invariant)).ToArray())] : null;
 
 bool booted = false;
 int frames = 0, renders = 0;
@@ -489,6 +496,27 @@ using var draw = new Hook(typeof(LibGpu).GetMethod(nameof(LibGpu.DrawOTag))!,
             var bytes = new byte[vram.Length * 2];
             Buffer.BlockCopy(vram, 0, bytes, 0, bytes.Length);
             File.WriteAllBytes(Path.Combine(output, $"vram{renders:D5}.bin"), bytes);
+        }
+        if (freeCam != null && frames >= freeCamAt)
+        {
+            const int hold = 12;
+            int shot = freeCamRenders / hold, step = freeCamRenders % hold;
+            if (step == hold - 2 && GpuHle.Backend is GlBackend fb)
+            {
+                var fe = Runtime.Gpu!.CurrentHleDrawEnv;
+                fb.PresentDisplay(fe.ClipX0, fe.ClipY0, fe.ClipX1 - fe.ClipX0 + 1, fe.ClipY1 - fe.ClipY0 + 1);
+                Capture(fb, Path.Combine(output, $"cam{shot}.png"));
+                frameLog.Add(Describe(m));
+            }
+            if (shot >= freeCam.Length + 1) { Save(); throw new Finished(); }
+            if (step == 0 && shot >= 1)
+            {
+                var o = freeCam[shot - 1];
+                FreeCam.Nudge(o[0], o[1], o[2], o[3], o[4]);
+                if (!FreeCam.Start()) { File.WriteAllText(Path.Combine(output, "error.txt"), "free camera refused"); throw new Finished(); }
+            }
+            // The first pass needs a few steps at 30 Hz before it can start.
+            if (shot != 1 || step != 1 || FreeCam.Drawing || freeCamWait++ > 60) freeCamRenders++;
         }
         if (frames >= seconds * 60) { Save(); throw new Finished(); }
     }));

@@ -185,7 +185,14 @@ internal static class Program
             RecompOne.Runtime.Diagnostics.SessionLog.Stop();
             Console.Error.WriteLine("[CrashBandicoot] FAIL: " + ex.GetBaseException().Message);
             Console.Error.WriteLine(ex);
-#if !WINDOWS
+            RunLog.KeepCrashCopy();
+#if WINDOWS
+            // Started by another launcher (RecompLauncher) or a shortcut: the console is
+            // hidden, so without this the window just vanished.
+            if (Environment.GetEnvironmentVariable("CRASH_NO_ERROR_BOX") != "1")
+                MessageBox.Show($"{ex.GetBaseException().Message}\n\nDetails: {RunLog.LogPath}",
+                    "Crash Bandicoot: Recompiled", MessageBoxButtons.OK, MessageBoxIcon.Error);
+#else
             if (desktop)
                 LinuxLaunch.Notify($"{ex.GetBaseException().Message}\n\nDetails: {RunLog.LogPath}", error: true);
 #endif

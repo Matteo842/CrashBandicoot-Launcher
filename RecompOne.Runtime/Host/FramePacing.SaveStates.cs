@@ -19,6 +19,7 @@ public static partial class FramePacing
         _fadeDoneSeen = false;
         _fadeDoneHold = false;
         InterpReset();
+        FreeCam.ResetPose();
         Reset();
         // Reset stashes a ride carry for an FPS switch; the restored Crash never had it.
         DropResetCarry();

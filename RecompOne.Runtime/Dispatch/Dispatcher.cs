@@ -188,12 +188,20 @@ public static class Dispatcher
         Runtime.OverlayLog.Record(name, OverlayEventKind.Unloaded);
     }
 
+    /// <summary>Last address called through <see cref="Call"/> (freeze log).</summary>
+    internal static uint LastCall;
+
     public static void Call(CpuContext c, IMemory m, uint addr)
     {
+        LastCall = addr;
         Sdk.LibEtc.MaybeCatchUpVBlank();
         if (BiosKernel.TryDispatch(c, m, addr)) return;
         if (!_funcMap.TryGetValue(addr, out var fn))
-            throw new InvalidOperationException($"unmapped call: 0x{addr:X8}");
+        {
+            Diagnostics.GuestFault.Note(((ulong)c.RA << 32) | addr,
+                () => $"unmapped call: 0x{addr:X8} RA=0x{c.RA:X8} SP=0x{c.SP:X8} A0=0x{c.A0:X8}\n{Environment.StackTrace}");
+            return;
+        }
         bool skip = CallPre != null && !CallPre(addr, c, m);
         if (!skip)
             fn(c, m);

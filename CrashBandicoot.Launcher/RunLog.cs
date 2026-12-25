@@ -21,11 +21,14 @@ internal static class RunLog
 
     public static string LogPath => Path.Combine(AppPaths.LogsDir, LogFileName);
 
+    const int MaxCrashCopies = 5;
+
     static LogSink? _sink;
 
     /// <summary>Mirror Console.Out/Error into logs/last-run.txt (overwritten each run).</summary>
     public static void Start(string[] args)
     {
+        KeepUnfinishedLog();
         try
         {
             var sink = new LogSink(OpenLog($"args: {string.Join(' ', args)}"));
@@ -33,7 +36,10 @@ internal static class RunLog
             Console.SetError(new Tee(Console.Error, sink));
             _sink = sink;
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
                 sink.Finish($"UNHANDLED EXCEPTION{(e.IsTerminating ? " (terminating)" : "")}{Environment.NewLine}{e.ExceptionObject}");
+                KeepCrashCopy();
+            };
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
                 sink.Finish($"clean exit (code {Environment.ExitCode})");
         }
@@ -58,6 +64,56 @@ internal static class RunLog
         {
             Console.Error.WriteLine($"[CrashBandicoot] could not restart {LogFileName}: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// The last session never wrote its closing line (native crash, frozen game killed):
+    /// keep its log before it is overwritten. Players start the game again before they report.
+    /// </summary>
+    static void KeepUnfinishedLog()
+    {
+        try
+        {
+            if (!File.Exists(LogPath)) return;
+            string text = File.ReadAllText(LogPath);
+            // A handled crash was copied already; its log ends with a closing line too.
+            if (text.Contains("\n---- clean exit", StringComparison.Ordinal)
+                || text.Contains("\n---- UNHANDLED EXCEPTION", StringComparison.Ordinal)
+                || !text.Contains("launching", StringComparison.Ordinal)) return;
+            CopyLog(File.GetLastWriteTime(LogPath));
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[CrashBandicoot] could not keep the last log: {ex.Message}");
+        }
+    }
+
+    /// <summary>The game session ended with an error: keep its log as logs/crash-*.txt.</summary>
+    public static void KeepCrashCopy()
+    {
+        if (_sink == null) return; // the Linux launcher's game process: the launcher owns the log
+        try
+        {
+            _sink?.FlushTail();
+            CopyLog(DateTime.Now);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[CrashBandicoot] could not keep the crash log: {ex.Message}");
+        }
+    }
+
+    static void CopyLog(DateTime when)
+    {
+        if (!File.Exists(LogPath)) return;
+        var copy = Path.Combine(AppPaths.LogsDir, $"crash-{when:yyyyMMdd-HHmmss}.txt");
+        // The sink still holds the file open for writing.
+        using (var from = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (var to = new FileStream(copy, FileMode.Create, FileAccess.Write))
+            from.CopyTo(to);
+        foreach (var old in Directory.GetFiles(AppPaths.LogsDir, "crash-*.txt")
+                     .OrderByDescending(f => f, StringComparer.Ordinal).Skip(MaxCrashCopies))
+            File.Delete(old);
     }
 
     static StreamWriter OpenLog(string firstLine)
@@ -119,13 +175,35 @@ internal static class RunLog
 
         bool TailMode => _lines >= MaxHeadLines;
 
+        /// <summary>Put the lines kept in memory into the file now (it is about to be copied).</summary>
+        public void FlushTail()
+        {
+            lock (_gate)
+            {
+                if (_file == null || _finished || _tail.Count == 0) return;
+                if (_skipped > 0) FileLine($"---- {_skipped} lines skipped ----");
+                foreach (var line in _tail) FileLine(line);
+                _tail.Clear();
+                _skipped = 0;
+            }
+        }
+
+        /// <summary>A full disk or a locked file must not end the game: stop logging instead.</summary>
+        void FileText(string s)
+        {
+            try { _file?.Write(s); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _file = null; }
+        }
+
+        void FileLine(string? s) => FileText(s + Environment.NewLine);
+
         public void Write(char c)
         {
             lock (_gate)
             {
                 if (_file == null) return;
                 if (TailMode) { TailChar(c); return; }
-                _file.Write(c);
+                FileText(c.ToString());
                 if (c == '\n') CountLine();
             }
         }
@@ -141,7 +219,7 @@ internal static class RunLog
                     foreach (char c in s) TailChar(c);
                     return;
                 }
-                _file.Write(s);
+                FileText(s);
                 foreach (char c in s)
                     if (c == '\n') CountLine();
             }
@@ -158,7 +236,7 @@ internal static class RunLog
                     PushTail();
                     return;
                 }
-                _file.WriteLine(s);
+                FileLine(s);
                 CountLine();
             }
         }
@@ -166,7 +244,7 @@ internal static class RunLog
         void CountLine()
         {
             if (++_lines == MaxHeadLines && _file != null)
-                _file.WriteLine($"---- {MaxHeadLines} lines reached: only the last {TailLines} are kept from here ----");
+                FileLine($"---- {MaxHeadLines} lines reached: only the last {TailLines} are kept from here ----");
         }
 
         void TailChar(char c)

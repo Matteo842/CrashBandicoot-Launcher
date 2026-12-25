@@ -460,6 +460,13 @@ public class ViewConfig
         set => SetBool("FrameRateHotkeys", value);
     }
 
+    /// <summary>F4 turns the free camera on and off inside a level. On by default.</summary>
+    public bool FreeCamHotkey
+    {
+        get => GetBool("FreeCamHotkey", true);
+        set => SetBool("FreeCamHotkey", value);
+    }
+
     /// <summary>
     /// Quick save / quick load (#130): F5 save, F8 load, F6/F7 slot, and the
     /// pause menu entries. Off hides them all. On by default.

@@ -83,15 +83,28 @@ public static class FrameClock
         _nextFrameMs -= Math.Clamp(_phaseErrMs * 0.1, -0.25, 0.25);
     }
 
-    public static void PauseTiming() => _runSignal.Reset();
+    public static void PauseTiming()
+    {
+        Diagnostics.FreezeWatch.Suspend();
+        _runSignal.Reset();
+    }
 
     public static void ResumeTiming()
     {
         _nextFrameMs = _clock.Elapsed.TotalMilliseconds;
         FramePacing.Reset();
         Diagnostics.FrameTimer.Reset(); // the hold is not a frame
+        Diagnostics.FreezeWatch.Resume();
         _runSignal.Set();
     }
+
+    static bool _presentDropped;
+
+    /// <summary>
+    /// Nothing was shown (window minimized): no VSync paced this frame, so the software
+    /// throttle does it even with <see cref="SkipThrottle"/>.
+    /// </summary>
+    internal static void NoteDroppedPresent() => _presentDropped = true;
 
     public static void Throttle()
     {
@@ -101,7 +114,9 @@ public static class FrameClock
         bool pal = GameRegion.IsPal;
         double period = pal ? (1000.0 / 50.0)
             : FramePacing.NeedsOriginalVblank ? (1000.0 / 60.0) : _frameMs;
-        if (SkipThrottle && !pal && !FramePacing.NeedsOriginalVblank) return;
+        bool dropped = _presentDropped;
+        _presentDropped = false;
+        if (SkipThrottle && !dropped && !pal && !FramePacing.NeedsOriginalVblank) return;
 
         _nextFrameMs += period;
         double now = _clock.Elapsed.TotalMilliseconds;
@@ -142,7 +157,6 @@ static class PreciseSleep
     // Elsewhere Thread.Sleep is nanosleep-backed and already ~1 ms accurate.
     const uint CreateWaitableTimerHighResolution = 0x00000002;
     const uint TimerAllAccess = 0x1F0003;
-    const uint Infinite = 0xFFFFFFFF;
 
     static nint _timer;
     static bool _initDone;
@@ -163,7 +177,8 @@ static class PreciseSleep
             long due = -(long)(ms * 10_000.0); // relative, 100 ns units
             if (SetWaitableTimer(_timer, ref due, 0, 0, 0, false))
             {
-                WaitForSingleObject(_timer, Infinite);
+                // Never without a limit: a timer that does not fire would freeze the game.
+                WaitForSingleObject(_timer, (uint)ms + 50);
                 return;
             }
         }

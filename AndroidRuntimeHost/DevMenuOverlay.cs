@@ -339,6 +339,12 @@ sealed partial class DevMenuOverlay : FrameLayout
             view.Widescreen = value;
             AndroidGraphics.ApplyLive();
         }, "Native 16:9 gameplay with a wider view. Crates and other objects stay visible in the extra view. Menus, map, and cutscenes stay 4:3.");
+        Toggle("Free camera", FreeCam.Active, value =>
+        {
+            if (value) FreeCam.Start();
+            else FreeCam.Stop();
+        }, "Fly around the level with the game stopped. Left stick or D-pad moves, right stick looks, " +
+            "L2/R2 down and up, R1 fast, L1 slow, Triangle runs or stops the game, Square goes back to the start, Circle ends it.");
         Choice("Frame rate", ViewConfig.FrameRateLabels,
             ViewConfig.FrameRateToIndex(view.FrameRate),
             index =>

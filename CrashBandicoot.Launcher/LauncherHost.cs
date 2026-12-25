@@ -266,6 +266,7 @@ public sealed class LauncherHost : Form
                 ["cheatMenu"] = ConfigManager.View.CheatMenuKey,
             },
             frameRateHotkeys = ConfigManager.View.FrameRateHotkeys,
+            freeCamHotkey = ConfigManager.View.FreeCamHotkey,
             saveStates = ConfigManager.View.SaveStates,
         };
 
@@ -419,6 +420,7 @@ public sealed class LauncherHost : Form
             var msg = Unwrap(ex);
             Console.Error.WriteLine("[CrashBandicoot] launch failed: " + msg);
             Console.Error.WriteLine(ex);
+            RunLog.KeepCrashCopy();
             MessageBox.Show(
                 msg,
                 "Crash Bandicoot: Recompiled",
@@ -613,6 +615,8 @@ public sealed class LauncherHost : Form
         }
         if (root.TryGetProperty("frameRateHotkeys", out var fpsKeys))
             ConfigManager.View.FrameRateHotkeys = fpsKeys.ValueKind == JsonValueKind.True;
+        if (root.TryGetProperty("freeCamHotkey", out var camKey))
+            ConfigManager.View.FreeCamHotkey = camKey.ValueKind == JsonValueKind.True;
         if (root.TryGetProperty("saveStates", out var stateKeys))
             ConfigManager.View.SaveStates = stateKeys.ValueKind == JsonValueKind.True;
         ConfigManager.SaveGame();

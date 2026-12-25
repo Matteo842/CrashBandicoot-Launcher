@@ -221,6 +221,9 @@ sealed class KeyCaptureBox : ThemeControl, INavItem
     string _boundKey = "";
     bool _listening;
 
+    /// <summary>Accept a mouse button as the binding (not for host hotkeys).</summary>
+    public bool AllowMouse { get; init; } = true;
+
     public KeyCaptureBox()
     {
         Width = 340;
@@ -282,6 +285,21 @@ sealed class KeyCaptureBox : ThemeControl, INavItem
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (_listening && AllowMouse)
+        {
+            e.Handled = true;
+            BoundKey = e.GetCurrentPoint(this).Properties.PointerUpdateKind switch
+            {
+                PointerUpdateKind.LeftButtonPressed => "MouseLeft",
+                PointerUpdateKind.RightButtonPressed => "MouseRight",
+                PointerUpdateKind.MiddleButtonPressed => "MouseMiddle",
+                PointerUpdateKind.XButton1Pressed => "Mouse4",
+                PointerUpdateKind.XButton2Pressed => "Mouse5",
+                _ => _boundKey,
+            };
+            CancelListen();
+            return;
+        }
         if (!IsLeftPress(e, this)) return;
         e.Handled = true;
         Focus(NavigationMethod.Pointer);
@@ -311,7 +329,7 @@ sealed class KeyCaptureBox : ThemeControl, INavItem
         IBrush brush;
         if (_listening)
         {
-            text = "[press key...]";
+            text = AllowMouse ? "[press key or click here...]" : "[press key...]";
             brush = Brush(Wumpa);
         }
         else if (string.IsNullOrEmpty(_boundKey))

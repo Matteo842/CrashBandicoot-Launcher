@@ -50,8 +50,12 @@ public static class FrameTimer
     /// <summary>Of <see cref="PeakFrameMs"/>: garbage-collector pause time.</summary>
     public static double PeakGcMs { get; private set; }
 
+    /// <summary>Phase that ended last: a frozen frame is stuck in the one after it.</summary>
+    internal static Phase LastPhase { get; private set; }
+
     public static void Mark(Phase p)
     {
+        LastPhase = p;
         long now = Stopwatch.GetTimestamp();
         if (_mark != 0)
         {
@@ -65,6 +69,7 @@ public static class FrameTimer
 
     public static void EndFrame()
     {
+        FreezeWatch.Beat();
         long now = Stopwatch.GetTimestamp();
         // Game thread only: background tier-up and JitWarmup compile elsewhere and
         // never stall a frame, so counting all threads overstated hitches.

@@ -20,6 +20,15 @@ public class KeyBindings
     public string Left { get; set; } = "Left";
     public string Right { get; set; } = "Right";
 
+    /// <summary>One-click alternative to the defaults: move with WASD, jump with Space, spin with the mouse.</summary>
+    public static KeyBindings WasdMouse() => new()
+    {
+        Up = "W", Left = "A", Down = "S", Right = "D",
+        Cross = "Space", Square = "MouseLeft", Circle = "MouseRight", Triangle = "Tab",
+        L1 = "Q", R1 = "E", L2 = "Z", R2 = "C", L3 = "F", R3 = "G",
+        Start = "Enter", Select = "ShiftRight",
+    };
+
     public static KeyBindings Empty() => new()
     {
         Cross = "", Circle = "", Square = "", Triangle = "",

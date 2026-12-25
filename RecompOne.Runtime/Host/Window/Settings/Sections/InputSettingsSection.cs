@@ -89,6 +89,7 @@ internal sealed class InputSettingsSection : ISettingsSection
                 ConfigManager.View.CheatMenuKey = "F3";
                 ConfigManager.View.FrameRateHotkeys = true;
                 ConfigManager.View.SaveStates = true;
+                ConfigManager.View.FreeCamHotkey = true;
                 ConfigManager.SaveView(PanelManager.Panels);
             }
             else
@@ -100,13 +101,25 @@ internal sealed class InputSettingsSection : ISettingsSection
             _remapCheatMenu = false;
             ConfigManager.SaveGame();
         }
+        if (!_gamepadMode && _padIndex == 0)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Use WASD + mouse"))
+            {
+                ConfigManager.Game.Keys = KeyBindings.WasdMouse();
+                _remapRow = -1;
+                _remapCheatMenu = false;
+                ConfigManager.SaveGame();
+            }
+            ImGuiEx.TextDisabled("WASD: move with WASD, Space jumps, left / right click spin.");
+        }
     }
 
     void DrawDeviceSelector()
     {
         if (ImGui.BeginTabBar("##input-device"))
         {
-            if (ImGui.BeginTabItem("Keyboard"))
+            if (ImGui.BeginTabItem("Keyboard / mouse"))
             {
                 if (_gamepadMode) { _remapRow = -1; _remapCheatMenu = false; }
                 _gamepadMode = false;
@@ -149,7 +162,7 @@ internal sealed class InputSettingsSection : ISettingsSection
             return;
 
         ImGui.TableSetupColumn("Button", ImGuiTableColumnFlags.WidthFixed, 90);
-        ImGui.TableSetupColumn(_gamepadMode ? "Gamepad" : "Keyboard", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn(_gamepadMode ? "Gamepad" : "Keyboard / mouse", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableHeadersRow();
 
         var keys = _padIndex == 0 ? ConfigManager.Game.Keys : ConfigManager.Game.Keys2;
@@ -209,7 +222,7 @@ internal sealed class InputSettingsSection : ISettingsSection
             else
             {
                 var key = getKey(keys);
-                var text = awaiting ? "[press key...]" : $"{(key.Length == 0 ? "unbound" : key)}##k{i}";
+                var text = awaiting ? "[press key or mouse button...]" : $"{(key.Length == 0 ? "unbound" : key)}##k{i}";
                 if (ImGui.Button(text, new Vector2(-1, 0)))
                 {
                     _remapRow = i;
@@ -218,9 +231,10 @@ internal sealed class InputSettingsSection : ISettingsSection
                 }
                 if (awaiting)
                 {
-                    var p = GetPressedKey();
+                    var p = GetPressedKey() ?? InputManager.PressedMouseName();
                     if (!_captureArmed)
                         _captureArmed = p == null;
+                    else if (p == "Escape") _remapRow = -1;
                     else if (p != null) { setKey(keys, p); _remapRow = -1; ConfigManager.SaveGame(); }
                 }
             }
@@ -298,6 +312,17 @@ internal sealed class InputSettingsSection : ISettingsSection
         if (ImGui.Checkbox("Enabled##saveStates", ref saveStates))
         {
             ConfigManager.View.SaveStates = saveStates;
+            ConfigManager.SaveView(PanelManager.Panels);
+        }
+
+        ImGui.TableNextRow();
+        ImGui.TableSetColumnIndex(0);
+        ImGui.TextUnformatted("Free camera F4");
+        ImGui.TableSetColumnIndex(1);
+        bool freeCam = ConfigManager.View.FreeCamHotkey;
+        if (ImGui.Checkbox("Enabled##freeCam", ref freeCam))
+        {
+            ConfigManager.View.FreeCamHotkey = freeCam;
             ConfigManager.SaveView(PanelManager.Panels);
         }
 

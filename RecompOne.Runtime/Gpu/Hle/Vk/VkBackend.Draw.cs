@@ -45,7 +45,7 @@ public sealed unsafe partial class VkBackend
         if (clearColor is uint color)
         {
             float r = (color & 255) / 255f, g = ((color >> 8) & 255) / 255f, b = ((color >> 16) & 255) / 255f;
-            ClearInPass(0, 0, rt.Margin * s, rt.TexH, rt.TexW, rt.TexH, true, r, g, b, 0f, false);
+            ClearInPass(0, 0, GpuHle.NativeWideWholeFrame ? rt.TexW : rt.Margin * s, rt.TexH, rt.TexW, rt.TexH, true, r, g, b, 0f, false);
             ClearInPass((rt.Margin + rt.W) * s, 0, rt.Margin * s, rt.TexH, rt.TexW, rt.TexH, true, r, g, b, 0f, false);
         }
         ClearInPass(0, 0, rt.TexW, rt.TexH, rt.TexW, rt.TexH, false, 0, 0, 0, 0, true);
@@ -61,7 +61,7 @@ public sealed unsafe partial class VkBackend
         int s = GlVram.Scale;
         float r = (color & 255) / 255f, g = ((color >> 8) & 255) / 255f, b = ((color >> 16) & 255) / 255f;
         BeginPass(rt);
-        ClearInPass(0, top * s, rt.Margin * s, (bottom - top) * s, rt.TexW, rt.TexH, true, r, g, b, 0f, false);
+        ClearInPass(0, top * s, GpuHle.NativeWideWholeFrame ? rt.TexW : rt.Margin * s, (bottom - top) * s, rt.TexW, rt.TexH, true, r, g, b, 0f, false);
         ClearInPass((rt.Margin + rt.W) * s, top * s, rt.Margin * s, (bottom - top) * s, rt.TexW, rt.TexH, true, r, g, b, 0f, false);
     }
 
@@ -713,9 +713,8 @@ public sealed unsafe partial class VkBackend
         public bool Empty => X1 < X0 || Y1 < Y0;
     }
 
-    static bool NeedsSplitScissor(WidePrimitiveMode mode) => mode is
-        WidePrimitiveMode.OverlaySides or
-        WidePrimitiveMode.DepthTest;
+    static bool NeedsSplitScissor(WidePrimitiveMode mode) => mode == WidePrimitiveMode.OverlaySides
+        || mode == WidePrimitiveMode.DepthTest && !GpuHle.NativeWideWholeFrame;
 
     static bool IsNativeWideSideDraw(WidePrimitiveMode mode) => mode is
         WidePrimitiveMode.WorldSides or
@@ -859,7 +858,8 @@ public sealed unsafe partial class VkBackend
         {
             push.PosBiasX = rt.Margin - rt.X; push.PosBiasY = -rt.Y;
             push.FbInvX = 2f / rt.Wide1x; push.FbInvY = 2f / rt.H;
-            push.WideMode = rt.Margin > 0 && IsNativeWideSideDraw(_kWideMode) && !NeedsSplitScissor(_kWideMode) ? 1 : 0;
+            push.WideMode = rt.Margin > 0 && IsNativeWideSideDraw(_kWideMode) && !NeedsSplitScissor(_kWideMode)
+                && !GpuHle.NativeWideWholeFrame ? 1 : 0;
             push.WideCoreX = rt.Margin; push.WideCoreY = rt.Margin + rt.W;
         }
         else

@@ -20,6 +20,12 @@ public static class LibGpu
     public static bool FastOrderingTable { get; set; } =
         Environment.GetEnvironmentVariable("CRASH_OT_FAST") != "0";
 
+    /// <summary>
+    /// A frame links about 2,000 slots and a few thousand primitives. A list that loops back
+    /// on itself was followed for a million nodes, drawing each one: seconds per frame.
+    /// </summary>
+    const int MaxOtagNodes = 0x10000;
+
     public static void DrawOTag(CpuContext c, IMemory m)
     {
         var gpu = Runtime.Gpu;
@@ -39,8 +45,13 @@ public static class LibGpu
         {
             Host.FramePacing.CloseNativeWideHudRange(m);
             Host.FramePacing.DrawNativeWideWorld();
-            for (int guard = 0; guard < 0x100000; guard++)
+            for (int guard = 0; ; guard++)
             {
+                if (guard >= MaxOtagNodes)
+                {
+                    Console.Error.WriteLine($"[GPU] ordering table 0x{otBase:X6} never ends (stopped at 0x{addr:X6})");
+                    break;
+                }
                 uint count;
                 uint header;
                 bool rawHeader = ram != null && addr + 4u <= ramEnd;
@@ -79,7 +90,13 @@ public static class LibGpu
                     GpuHle.CurrentPrimitiveKind = hud >= 0 ? GpuHle.PrimitiveKind.Hud : GpuHle.PrimitiveKind.Default;
                     GpuHle.CurrentCoreDepth = hud < 0 && Host.FramePacing.IsNativeWideCoreDepthPrimitive(addr);
                 }
-                if (fast)
+                if (GpuHle.NativeWideWholeFrame
+                    && (GpuHle.CurrentPrimitiveKind == GpuHle.PrimitiveKind.World
+                        || GpuHle.CurrentPrimitiveKind == GpuHle.PrimitiveKind.Hud && Host.FreeCam.HideHud))
+                {
+                    // Free camera: the whole-frame pass drew the world already.
+                }
+                else if (fast)
                 {
                     psm!.CountAccesses(1 + (int)count);
                     if (count != 0)

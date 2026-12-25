@@ -106,6 +106,7 @@ public static class GameLoader
 
     public static void Run(string dllPath, string cuePath)
     {
+        RecompOne.Runtime.Host.Diagnostics.FreezeWatch.SessionStart();
         try
         {
             // Before any guest code: VSync/GP addresses and the PAL feature gates.
@@ -145,6 +146,10 @@ public static class GameLoader
             SessionLog.Exception("GameLoader.Run", ex);
             SessionLog.Stop();
             throw;
+        }
+        finally
+        {
+            RecompOne.Runtime.Host.Diagnostics.FreezeWatch.Suspend();
         }
     }
 }

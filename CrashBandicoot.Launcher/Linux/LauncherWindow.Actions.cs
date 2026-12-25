@@ -361,7 +361,10 @@ sealed partial class LauncherWindow
         RefreshState();
 
         if (session.ExitCode != 0)
+        {
+            RunLog.KeepCrashCopy();
             ShowGameError(session);
+        }
     }
 
     void ShowGameError(GameSession s)

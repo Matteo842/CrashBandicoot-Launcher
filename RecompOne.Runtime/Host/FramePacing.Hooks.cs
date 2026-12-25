@@ -471,6 +471,7 @@ public static partial class FramePacing
     {
         InterpPromoteToStep();
         InterpReset();
+        FreeCam.Stop();
         // May redirect A1 (Stormy Ascent bonus) — before the log below.
         Cheats.CheatManager.OnLevelLoad(c, m);
         IntroOnNewGameLevelLoad(c, m);

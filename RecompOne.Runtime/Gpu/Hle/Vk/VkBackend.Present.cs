@@ -176,6 +176,9 @@ public sealed unsafe partial class VkBackend
         return SubmitAndPresent(swapchain, index);
     }
 
+    const ulong AcquireTimeoutNs = 2_000_000_000;
+    int _acquireTimeouts, _presentErrors;
+
     /// <summary>
     /// Acquire the next swapchain image. False when the frame is dropped (the
     /// recorded work is submitted anyway and the swapchain rebuilt next time).
@@ -189,22 +192,38 @@ public sealed unsafe partial class VkBackend
         {
             SubmitSlot();
             NextSlot();
+            Host.FrameClock.NoteDroppedPresent();
             return false;
         }
 
         var slot = _slots[_cur];
         uint acquired;
-        var acquire = _gpu.KhrSwapchain.AcquireNextImage(_dev, swapchain.Handle, ulong.MaxValue, slot.Acquire, default, &acquired);
+        Host.Diagnostics.FreezeWatch.Waiting("vkAcquireNextImage");
+        var acquire = _gpu.KhrSwapchain.AcquireNextImage(_dev, swapchain.Handle, AcquireTimeoutNs, slot.Acquire, default, &acquired);
+        Host.Diagnostics.FreezeWatch.Waiting(null);
+        if (acquire is Result.Timeout or Result.NotReady)
+        {
+            // Some drivers stop handing out images around a mode change or a display
+            // going to sleep. Waiting without a limit froze the game: start a new swapchain.
+            if (_acquireTimeouts++ < 20)
+                Console.Error.WriteLine("[GpuHle] Vulkan: no swapchain image for 2 s, rebuilding the swapchain");
+            swapchain.MarkStale();
+            SubmitSlot();
+            NextSlot();
+            Host.FrameClock.NoteDroppedPresent();
+            return false;
+        }
         if (acquire == Result.ErrorOutOfDateKhr || acquire == Result.ErrorSurfaceLostKhr)
         {
             if (acquire == Result.ErrorSurfaceLostKhr) swapchain.MarkSurfaceLost();
             else swapchain.MarkStale();
             SubmitSlot();
             NextSlot();
+            Host.FrameClock.NoteDroppedPresent();
             return false;
         }
-        if (acquire != Result.Success && acquire != Result.SuboptimalKhr)
-            throw new InvalidOperationException($"vkAcquireNextImageKHR failed ({acquire}).");
+        if (acquire != Result.SuboptimalKhr)
+            VkGpu.Check(acquire, "vkAcquireNextImageKHR");
         index = acquired;
         return true;
     }
@@ -250,7 +269,12 @@ public sealed unsafe partial class VkBackend
             return false;
         }
         if (result != Result.Success && result != Result.SuboptimalKhr)
+        {
+            // Nothing read LastDiagnostic on desktop: a failing present was silent.
             LastDiagnostic = $"present: {result}";
+            if (_presentErrors++ < 20) Console.Error.WriteLine($"[VkBackend] vkQueuePresentKHR failed ({result})");
+            swapchain.MarkStale();
+        }
         return true;
     }
 

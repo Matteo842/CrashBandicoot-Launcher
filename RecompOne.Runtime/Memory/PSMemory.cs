@@ -179,33 +179,41 @@ public sealed class PSMemory : IMemory
         if (TryHealClobberedGpAddress(ref address) && TryMap(address, size, out span))
             return span;
 
-        uint phys = MemoryMap.ToPhysical(address);
-        throw new InvalidOperationException(FormatUnmapped(address, phys, size));
+        // Open bus: reads 0, a write goes nowhere (GuestFault keeps the log and the limit).
+        uint bad = address;
+        Diagnostics.GuestFault.Note(((ulong)(Runtime.Cpu?.RA ?? 0) << 32) | bad,
+            () => FormatUnmapped(bad, MemoryMap.ToPhysical(bad), size));
+        var open = _openBus.AsSpan(0, size);
+        open.Clear();
+        return open;
     }
+
+    readonly byte[] _openBus = new byte[16];
 
     private bool TryMap(uint address, int size, out Span<byte> span)
     {
         uint phys = MemoryMap.ToPhysical(address);
 
-        if (phys < MemoryMap.RamWindow)
+        // An unaligned access may start inside an area and end past it: not mapped.
+        if (phys < MemoryMap.RamWindow && (phys & _ramMask) + (uint)size <= (uint)_ram.Length)
         {
             span = _ram.AsSpan((int)(phys & _ramMask), size);
             return true;
         }
 
-        if (phys >= MemoryMap.ScratchpadBase && phys < MemoryMap.ScratchpadBase + MemoryMap.ScratchpadSize)
+        if (phys >= MemoryMap.ScratchpadBase && phys + (uint)size <= MemoryMap.ScratchpadBase + MemoryMap.ScratchpadSize)
         {
             span = _scratchpad.AsSpan((int)(phys - MemoryMap.ScratchpadBase), size);
             return true;
         }
 
-        if (phys >= MemoryMap.HwRegsBase && phys < MemoryMap.HwRegsBase + MemoryMap.HwRegsSize)
+        if (phys >= MemoryMap.HwRegsBase && phys + (uint)size <= MemoryMap.HwRegsBase + MemoryMap.HwRegsSize)
         {
             span = _hwregs.AsSpan((int)(phys - MemoryMap.HwRegsBase), size);
             return true;
         }
 
-        if (phys >= MemoryMap.BiosBase && phys < MemoryMap.BiosBase + MemoryMap.BiosSize)
+        if (phys >= MemoryMap.BiosBase && phys + (uint)size <= MemoryMap.BiosBase + MemoryMap.BiosSize)
         {
             span = _bios.AsSpan((int)(phys - MemoryMap.BiosBase), size);
             return true;

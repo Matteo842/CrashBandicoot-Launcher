@@ -81,6 +81,7 @@ internal static partial class HostWindow
             {
                 // Wayland surfaces report no size of their own.
                 FallbackSize = () => (window.FramebufferSize.X, window.FramebufferSize.Y),
+                SurfaceFactory = () => surfaceSource.Create<AllocationCallbacks>(_vkGpu!.Instance.ToHandle(), null).ToSurface(),
                 VSync = ConfigManager.View.VSync,
             };
             _window.FramebufferResize += _ => _vkSwapchain?.MarkStale();

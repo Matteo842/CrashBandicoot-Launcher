@@ -122,6 +122,25 @@ public static class KeyBindingNames
         return Enum.TryParse(compact, ignoreCase: true, out key) && key != Key.Unknown;
     }
 
+    /// <summary>Mouse buttons bindable like keys, in <see cref="MouseButton"/> order.</summary>
+    public static readonly string[] MouseNames = ["MouseLeft", "MouseRight", "MouseMiddle", "Mouse4", "Mouse5"];
+
+    /// <summary>The bound mouse button, false for a keyboard name.</summary>
+    public static bool TryParseMouse(string? name, out MouseButton button)
+    {
+        button = MouseButton.Unknown;
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var trimmed = name.AsSpan().Trim();
+        if (!trimmed.StartsWith("Mouse", StringComparison.OrdinalIgnoreCase)) return false;
+        for (int i = 0; i < MouseNames.Length; i++)
+        {
+            if (!trimmed.Equals(MouseNames[i], StringComparison.OrdinalIgnoreCase)) continue;
+            button = MouseButton.Left + i;
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>Silk identifier to persist, or the trimmed original when unrecognized.</summary>
     public static string Canonical(string? name)
     {
@@ -131,6 +150,7 @@ public static class KeyBindingNames
         if (IsGeneric(compact, "shift", "shiftkey")) return "Shift";
         if (IsGeneric(compact, "control", "ctrl", "controlkey")) return "Control";
         if (IsGeneric(compact, "alt", "altkey")) return "Alt";
+        if (TryParseMouse(trimmed, out var mouse)) return MouseNames[mouse - MouseButton.Left];
         return TryParse(trimmed, out var key) ? key.ToString() : trimmed;
     }
 

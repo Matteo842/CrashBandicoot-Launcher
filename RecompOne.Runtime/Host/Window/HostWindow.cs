@@ -451,9 +451,23 @@ internal static partial class HostWindow
         Diagnostics.FrameTimer.Mark(Diagnostics.FrameTimer.Phase.Events);
         _window.DoRender();
         Diagnostics.FrameTimer.Mark(Diagnostics.FrameTimer.Phase.Swap);
+        InputManager.UiOwnsMouse = ImGuiWantsMouse();
+        InputManager.UiOwnsKeyboard = ImGuiWantsTextInput();
         // Pause menu may request leave during Draw — end only after ImGui finishes.
         if (_endSessionRequested || _window.IsClosing)
             EndSession();
+    }
+
+    static bool ImGuiWantsMouse()
+    {
+        try
+        {
+            return ImGui.GetCurrentContext() != IntPtr.Zero && ImGui.GetIO().WantCaptureMouse;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     static bool ImGuiWantsTextInput()
@@ -789,6 +803,8 @@ internal static partial class HostWindow
         DevMenuRegistry.Register(new LevelsDevMenuSection());
         DevMenuRegistry.Register(new LevelWarpDevMenuSection());
         DevMenuRegistry.Register(new DisplayDevMenuSection());
+        DevMenuRegistry.Register(new FreeCamDevMenuSection());
+        FreeCam.Message = DevHudOverlay.Flash;
         DevMenuRegistry.Register(new RenderingDevMenuSection());
         DevMenuRegistry.Register(new AudioDevMenuSection());
         DevMenuRegistry.Register(new ModsDevMenuSection());
@@ -1002,6 +1018,7 @@ internal static partial class HostWindow
         BoxCounterOverlay.Draw();
         GemHintsOverlay.Draw();
         ModHudOverlay.Draw();
+        FreeCamOverlay.Draw();
         DevHudOverlay.Draw();
     }
 

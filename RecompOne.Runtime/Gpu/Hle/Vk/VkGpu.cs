@@ -341,8 +341,12 @@ public sealed unsafe class VkGpu : IDisposable
 
     public static void Check(Result result, string what)
     {
-        if (result != Result.Success)
-            throw new InvalidOperationException($"{what} failed ({result}).");
+        if (result == Result.Success) return;
+        if (result is Result.ErrorDeviceLost or Result.Timeout)
+            throw new InvalidOperationException(
+                "The graphics driver stopped responding or was reset. Update the GPU driver, or set " +
+                $"Settings > Graphics > Renderer to OpenGL. ({what}: {result})");
+        throw new InvalidOperationException($"{what} failed ({result}).");
     }
 
     public void Dispose()

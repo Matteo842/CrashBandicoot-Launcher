@@ -9,6 +9,10 @@ sealed class KeyCaptureBox : Control
     string _boundKey = "";
     bool _listening;
 
+    /// <summary>Accept a mouse button as the binding (not for host hotkeys).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool AllowMouse { get; set; } = true;
+
     public KeyCaptureBox()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
@@ -112,6 +116,22 @@ sealed class KeyCaptureBox : Control
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        if (_listening && AllowMouse)
+        {
+            // The click that opened the capture came before _listening, so this is a second one.
+            BoundKey = e.Button switch
+            {
+                MouseButtons.Left => "MouseLeft",
+                MouseButtons.Right => "MouseRight",
+                MouseButtons.Middle => "MouseMiddle",
+                MouseButtons.XButton1 => "Mouse4",
+                MouseButtons.XButton2 => "Mouse5",
+                _ => _boundKey,
+            };
+            CancelListen();
+            base.OnMouseDown(e);
+            return;
+        }
         if (e.Button == MouseButtons.Left)
         {
             Focus();
@@ -160,7 +180,7 @@ sealed class KeyCaptureBox : Control
         Color color;
         if (_listening)
         {
-            text = "[press key...]";
+            text = AllowMouse ? "[press key or click here...]" : "[press key...]";
             color = NativeTheme.Wumpa;
         }
         else if (string.IsNullOrEmpty(_boundKey))

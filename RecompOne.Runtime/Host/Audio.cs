@@ -190,6 +190,8 @@ internal static unsafe class Audio
             _al.SetSourceProperty(_source, SourceFloat.Gain, _masterVolume);
     }
 
+    static bool _mixerFailed;
+
     static void MixerLoop()
     {
         // One buffer ≈ 11.6 ms (low latency): wake every 2 ms (high-resolution timer;
@@ -197,11 +199,20 @@ internal static unsafe class Audio
         using var wait = new MixerWait();
         while (_running)
         {
-            var spu = _spu;
-            if (_ready && _paused)
-                HoldSource();
-            else if (spu != null && _ready)
-                FillBuffers(spu);
+            try
+            {
+                var spu = _spu;
+                if (_ready && _paused)
+                    HoldSource();
+                else if (spu != null && _ready)
+                    FillBuffers(spu);
+            }
+            catch (Exception e)
+            {
+                // An exception that leaves this thread ends the whole game.
+                if (!_mixerFailed) Console.Error.WriteLine($"[Host] audio mixer: {e}");
+                _mixerFailed = true;
+            }
 
             wait.Sleep(MixerWaitMs);
         }
@@ -234,7 +245,7 @@ internal static unsafe class Audio
                 long due = -ms * 10_000L; // relative, 100 ns units
                 if (SetWaitableTimer(_timer, ref due, 0, 0, 0, false))
                 {
-                    WaitForSingleObject(_timer, 0xFFFFFFFF);
+                    WaitForSingleObject(_timer, (uint)ms + 50);
                     return;
                 }
             }

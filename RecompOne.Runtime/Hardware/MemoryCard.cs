@@ -27,7 +27,8 @@ public sealed class MemoryCard
         var dir = Path.GetDirectoryName(_path);
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
-        File.WriteAllBytes(_path, _d);
+        // The card stays right in memory when this fails; the next write saves it all.
+        Config.SafeFile.Write(_path, _d);
     }
 
     static byte Sum(byte[] d, int o) { byte x = 0; for (int i = 0; i < 0x7F; i++) x ^= d[o + i]; return x; }

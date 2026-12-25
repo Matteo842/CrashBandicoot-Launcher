@@ -458,7 +458,7 @@ public sealed class GlBackend : IGpuBackend, IHdTextureAtlas
             int s = GlVram.Scale;
             _gl.ClearColor((color & 255) / 255f, ((color >> 8) & 255) / 255f, ((color >> 16) & 255) / 255f, 0f);
             _gl.Enable(EnableCap.ScissorTest);
-            _gl.Scissor(0, 0, (uint)(rt.Margin * s), (uint)rt.TexH);
+            _gl.Scissor(0, 0, (uint)((GpuHle.NativeWideWholeFrame ? rt.Wide1x : rt.Margin) * s), (uint)rt.TexH);
             _gl.Clear(ClearBufferMask.ColorBufferBit);
             _gl.Scissor((rt.Margin + rt.W) * s, 0, (uint)(rt.Margin * s), (uint)rt.TexH);
             _gl.Clear(ClearBufferMask.ColorBufferBit);
@@ -484,7 +484,7 @@ public sealed class GlBackend : IGpuBackend, IHdTextureAtlas
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, rt.Fbo);
         _gl.ClearColor((color & 255) / 255f, ((color >> 8) & 255) / 255f, ((color >> 16) & 255) / 255f, 0f);
         _gl.Enable(EnableCap.ScissorTest);
-        _gl.Scissor(0, top * s, (uint)(rt.Margin * s), (uint)((bottom - top) * s));
+        _gl.Scissor(0, top * s, (uint)((GpuHle.NativeWideWholeFrame ? rt.Wide1x : rt.Margin) * s), (uint)((bottom - top) * s));
         _gl.Clear(ClearBufferMask.ColorBufferBit);
         _gl.Scissor((rt.Margin + rt.W) * s, top * s, (uint)(rt.Margin * s), (uint)((bottom - top) * s));
         _gl.Clear(ClearBufferMask.ColorBufferBit);
@@ -899,7 +899,7 @@ public sealed class GlBackend : IGpuBackend, IHdTextureAtlas
             _gl.Uniform2(uPosBias, (float)(rt.Margin - rt.X), (float)(-rt.Y));
             _gl.Uniform2(uFbInv, 2f / rt.Wide1x, 2f / rt.H);
             _gl.Uniform1(uWideMode, rt.Margin > 0 && IsNativeWideSideDraw(_kWideMode)
-                && !NeedsSplitScissor(_kWideMode) ? 1 : 0);
+                && !NeedsSplitScissor(_kWideMode) && !GpuHle.NativeWideWholeFrame ? 1 : 0);
             _gl.Uniform2(uWideCore, (float)rt.Margin, (float)(rt.Margin + rt.W));
         }
         else
@@ -929,9 +929,8 @@ public sealed class GlBackend : IGpuBackend, IHdTextureAtlas
         public bool Empty => X1 < X0 || Y1 < Y0;
     }
 
-    static bool NeedsSplitScissor(WidePrimitiveMode mode) => mode is
-        WidePrimitiveMode.OverlaySides or
-        WidePrimitiveMode.DepthTest;
+    static bool NeedsSplitScissor(WidePrimitiveMode mode) => mode == WidePrimitiveMode.OverlaySides
+        || mode == WidePrimitiveMode.DepthTest && !GpuHle.NativeWideWholeFrame;
 
     static bool IsNativeWideSideDraw(WidePrimitiveMode mode) => mode is
         WidePrimitiveMode.WorldSides or

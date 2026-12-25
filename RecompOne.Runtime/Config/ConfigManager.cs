@@ -107,7 +107,7 @@ public static class ConfigManager
             sb.AppendLine($"Panels.{name}={state.Open}");
         sb.AppendLine();
         sb.Append(imguiIni);
-        File.WriteAllText(InterfaceFile, sb.ToString());
+        SafeFile.Write(InterfaceFile, sb.ToString());
     }
 
     static string ReadExistingImGuiSection()
@@ -148,7 +148,7 @@ public static class ConfigManager
     public static void SaveGame()
     {
         AppPaths.EnsureCreated();
-        File.WriteAllText(GameConfigPath, JsonSerializer.Serialize(Game, _opts));
+        SafeFile.Write(GameConfigPath, JsonSerializer.Serialize(Game, _opts));
     }
 
     static (ViewConfig view, string imguiIni) ParseInterfaceFile(string content)

@@ -718,7 +718,7 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IHdTextureAtlas, IDi
         if (result != Result.Success)
         {
             LastDiagnostic = $"submit: {result}";
-            throw new InvalidOperationException($"vkQueueSubmit failed ({result}).");
+            VkGpu.Check(result, "vkQueueSubmit");
         }
         slot.Submitted = true;
     }
@@ -731,12 +731,34 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IHdTextureAtlas, IDi
         BeginSlot(slot);
     }
 
+    /// <summary>
+    /// Wait for the GPU, but not forever: a hung driver ends in an error the log and
+    /// the player can see instead of a frozen window.
+    /// </summary>
+    void WaitFence(Fence fence)
+    {
+        const ulong stepNs = 5_000_000_000;
+        const int steps = 6;
+        Host.Diagnostics.FreezeWatch.Waiting("vkWaitForFences");
+        for (int i = 1; ; i++)
+        {
+            var result = _vk.WaitForFences(_dev, 1, &fence, true, stepNs);
+            if (result != Result.Timeout || i == steps)
+            {
+                Host.Diagnostics.FreezeWatch.Waiting(null);
+                VkGpu.Check(result, "vkWaitForFences");
+                return;
+            }
+            Console.Error.WriteLine($"[GpuHle] Vulkan: the GPU has not finished a frame for {i * 5} s");
+        }
+    }
+
     void WaitSlot(Slot slot)
     {
         if (slot.Submitted)
         {
             var fence = slot.Fence;
-            VkGpu.Check(_vk.WaitForFences(_dev, 1, &fence, true, ulong.MaxValue), "vkWaitForFences");
+            WaitFence(fence);
             _vk.ResetFences(_dev, 1, &fence);
             slot.Submitted = false;
         }
@@ -763,7 +785,7 @@ public sealed unsafe partial class VkBackend : IGpuBackend, IHdTextureAtlas, IDi
         if (slot.Submitted)
         {
             var fence = slot.Fence;
-            VkGpu.Check(_vk.WaitForFences(_dev, 1, &fence, true, ulong.MaxValue), "vkWaitForFences");
+            WaitFence(fence);
         }
     }
 

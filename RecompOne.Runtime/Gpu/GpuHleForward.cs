@@ -65,6 +65,21 @@ public sealed partial class Gpu
         var flags = PrimOf(tex, semi, raw, clut, gouraud);
         var be = GpuHle.Backend!;
         be.SetDrawEnv(CurEnv());
+        if (GpuHle.NativeWideWholeFrame && GpuHle.CurrentPrimitiveKind == GpuHle.PrimitiveKind.Default)
+        {
+            // Free camera: the ordering table knows nothing of the scenery in front, so every
+            // object is depth-tested; sprites without GTE depth at the depth of their slot.
+            HleVertex va = HV(a, sub, depth), vb = HV(b, sub, depth), vc = HV(c, sub, depth);
+            float slotDepth = depth ? 0f : Host.FramePacing.NativeWideOtDepth(GpuHle.CurrentOtSlot);
+            if (slotDepth > 0f)
+            {
+                va.Z = vb.Z = vc.Z = slotDepth;
+                va.HasGteZ = vb.HasGteZ = vc.HasGteZ = true;
+            }
+            if (depth || slotDepth > 0f) flags.WideMode = WidePrimitiveMode.DepthTest;
+            be.DrawTri(va, vb, vc, flags);
+            return;
+        }
         if (flags.WideMode == WidePrimitiveMode.Default && depth)
         {
             // The original centre relies on the PS1 ordering table, including
@@ -181,8 +196,12 @@ public sealed partial class Gpu
             else
                 backend.DrawTri(Side(HV(p, sub, false)), Side(HV(q, sub, false)), Side(HV(r, sub, false)), flags);
         }
-        Draw(a, b, c, WidePrimitiveMode.CoreOnly);
-        Draw(b, c, d, WidePrimitiveMode.CoreOnly);
+        // Free camera: no 4:3 core, the depth-tested strip covers the whole frame.
+        if (!GpuHle.NativeWideWholeFrame || depth <= 0f)
+        {
+            Draw(a, b, c, WidePrimitiveMode.CoreOnly);
+            Draw(b, c, d, WidePrimitiveMode.CoreOnly);
+        }
         Draw(a, b, c, sides);
         Draw(b, c, d, sides);
 
@@ -263,7 +282,12 @@ public sealed partial class Gpu
             PrimOf(false, semi, false, 0, gouraud));
     }
 
-    void HleFill(int x, int y, int w, int h, ushort color) => GpuHle.Backend!.FillRect(x, y, w, h, color);
+    void HleFill(int x, int y, int w, int h, ushort color)
+    {
+        // Free camera: the whole-frame pass cleared to these colours before it drew the world.
+        if (GpuHle.NativeWideWholeFrame && GpuHle.CurrentOtSlot >= 0) return;
+        GpuHle.Backend!.FillRect(x, y, w, h, color);
+    }
     void HleCopy(int sx, int sy, int dx, int dy, int w, int h) => GpuHle.Backend!.CopyVram(sx, sy, dx, dy, w, h);
 
     ushort[] _readBuf = Array.Empty<ushort>();

@@ -148,6 +148,89 @@ internal static unsafe class InputManager
         return _keysDown.Contains(k);
     }
 
+    /// <summary>
+    /// The pointer is on a menu or panel (set once per frame by the window): the click is
+    /// for that, not for Crash. Capture asks for buttons with it ignored.
+    /// </summary>
+    public static bool UiOwnsMouse { get; set; }
+
+    /// <summary>A text box has the keyboard (set once per frame by the window).</summary>
+    public static bool UiOwnsKeyboard { get; set; }
+
+    public static Vector2 MousePosition => _mouse?.Position ?? Vector2.Zero;
+
+    static float _wheel;
+
+    /// <summary>Wheel ticks since the last call.</summary>
+    public static float ConsumeWheel() { var v = _wheel; _wheel = 0; return v; }
+
+    /// <summary>
+    /// First pad as it is held, whatever the game is allowed to see: buttons (active low, the
+    /// pad bindings without the sticks) and sticks as -1..1 with a dead zone. Includes the
+    /// phone's touch and Bluetooth buttons.
+    /// </summary>
+    public static bool TryReadPad(out ushort state, out float lx, out float ly, out float rx, out float ry)
+    {
+        state = 0xFFFF;
+        lx = ly = rx = ry = 0;
+        static float Stick(byte v)
+        {
+            float f = Math.Clamp((v - 127.5f) / 127.5f, -1f, 1f);
+            return MathF.Abs(f) < 0.2f ? 0f : f;
+        }
+        if (_sdl != null && _pad0 != null)
+        {
+            var pad = ConfigManager.Game.Pad;
+            void B(int[] bindings, ushort bit, ref ushort s)
+            {
+                foreach (int b in bindings)
+                    if (!IsStickBinding(b) && Pressed(_pad0, b)) s = (ushort)(s & ~bit);
+            }
+            B(pad.Cross, Controller.Cross, ref state); B(pad.Circle, Controller.Circle, ref state);
+            B(pad.Square, Controller.Square, ref state); B(pad.Triangle, Controller.Triangle, ref state);
+            B(pad.L1, Controller.L1, ref state); B(pad.R1, Controller.R1, ref state);
+            B(pad.L2, Controller.L2, ref state); B(pad.R2, Controller.R2, ref state);
+            B(pad.Up, Controller.Up, ref state); B(pad.Down, Controller.Down, ref state);
+            B(pad.Left, Controller.Left, ref state); B(pad.Right, Controller.Right, ref state);
+            lx = Stick(AxisToByte(_sdl.GameControllerGetAxis(_pad0, GameControllerAxis.Leftx)));
+            ly = Stick(AxisToByte(_sdl.GameControllerGetAxis(_pad0, GameControllerAxis.Lefty)));
+            rx = Stick(AxisToByte(_sdl.GameControllerGetAxis(_pad0, GameControllerAxis.Rightx)));
+            ry = Stick(AxisToByte(_sdl.GameControllerGetAxis(_pad0, GameControllerAxis.Righty)));
+            return true;
+        }
+        state = (ushort)~(Controller.VirtualButtons | Controller.PhysicalButtons);
+        if (!Controller.PhysicalConnected) return state != 0xFFFF;
+        lx = Stick(Controller.PhysicalLeftX);
+        ly = Stick(Controller.PhysicalLeftY);
+        rx = Stick(Controller.PhysicalRightX);
+        ry = Stick(Controller.PhysicalRightY);
+        return true;
+    }
+
+    /// <summary>
+    /// Mouse messages follow the pointer, not the focus, so Silk's state also holds for the
+    /// window embedded in the launcher.
+    /// </summary>
+    public static bool IsMouseDown(MouseButton button)
+    {
+        if (_mouse == null || !HostWindow.HasFocus) return false;
+        try { return _mouse.IsButtonPressed(button); }
+        catch { return false; }
+    }
+
+    /// <summary>Any bindable mouse button held, as its settings name.</summary>
+    public static string? PressedMouseName()
+    {
+        for (int i = 0; i < KeyBindingNames.MouseNames.Length; i++)
+            if (IsMouseDown(MouseButton.Left + i)) return KeyBindingNames.MouseNames[i];
+        return null;
+    }
+
+    static bool IsBindingDown(string name) =>
+        KeyBindingNames.TryParseMouse(name, out var button)
+            ? !UiOwnsMouse && IsMouseDown(button)
+            : KeyBindingNames.AnyPressed(name, IsKeyDown);
+
     public static void Poll()
     {
         PollFullscreenHotkeys();
@@ -463,7 +546,7 @@ internal static unsafe class InputManager
         ushort s = 0xFFFF;
         void B(string keyName, ushort bit)
         {
-            if (KeyBindingNames.AnyPressed(keyName, IsKeyDown))
+            if (IsBindingDown(keyName))
                 s &= (ushort)~bit;
         }
 
@@ -716,6 +799,7 @@ internal static unsafe class InputManager
     
     static void OnScroll(IMouse mouse, ScrollWheel wheel)
     {
+        _wheel += wheel.Y;
         if (EventBus.HasAnyListeners<MouseEvent>())
         {
             EventBus.Dispatch(new MouseEvent

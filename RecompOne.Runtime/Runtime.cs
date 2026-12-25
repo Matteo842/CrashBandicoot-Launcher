@@ -148,6 +148,7 @@ public static class Runtime
     static void PresentHost()
     {
         Host.Diagnostics.FrameTimer.Mark(Host.Diagnostics.FrameTimer.Phase.Game);
+        Host.FreeCam.Tick();
         if (_platformHost != null)
         {
             // Exit to Map pad pulses (Android pause screen); the desktop ticks them in HostWindow.Present.

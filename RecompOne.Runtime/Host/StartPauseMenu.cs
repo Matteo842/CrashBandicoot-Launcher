@@ -55,6 +55,8 @@ public static class StartPauseMenu
     /// <param name="padStart">Pad 1 Start binding is down (keyboard Start = Enter also picks menu rows).</param>
     public static void Filter(bool padStart)
     {
+        // The free camera reads the pad itself; Start has nothing to pause there.
+        if (FreeCam.Active) return;
         var pause = PanelManager.Get<PauseMenuPopup>();
         var platformOpen = pause == null ? PlatformOpen : null;
         if (pause == null && (platformOpen == null || PlatformIsOpen == null)) return;

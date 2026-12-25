@@ -110,9 +110,26 @@ public static partial class FramePacing
 
     static bool InterpWanted()
     {
+        // The free camera lives on the draw-only passes, at any FPS setting.
+        if (FreeCam.Active) return WantsUnlock;
         var view = ConfigManager.View;
         // PAL speed slows the logic itself; that is not a refresh cap.
         return view.InterpolatedFps && WantsUnlock && view.FrameRate != ViewConfig.FrameRatePalSpeed;
+    }
+
+    /// <summary>A level (or the island map) the native-wide renderer can draw from any side.</summary>
+    internal static bool FreeCamAllowed(IMemory? m)
+    {
+        if (m == null || GameRegion.IsPal || _inNsInit) return false;
+        try
+        {
+            uint id = m.ReadU32(Catalog.LevelIdAddr);
+            return AllowsUnlock(m, id) && !IsDemoPlayback(m) && (NativeWideLevelSupported(id) || IslandMapShowing(m));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     static bool InterpReady(CpuContext c, IMemory m)
@@ -267,6 +284,9 @@ public static partial class FramePacing
             // Always one picture per step, also when the display is slower than 30 Hz.
             _interpRender = true;
         }
+        else if (FreeCam.Active && FreeCam.TimeStopped)
+            // The same instant again: no step until time runs or the camera is given back.
+            _interpRender = true;
         else if (now - _interpStepTs >= InterpPeriod - InterpSlack)
         {
             _interpStepTs += InterpPeriod;
@@ -284,7 +304,8 @@ public static partial class FramePacing
             if (_interpT < _diagTMin) _diagTMin = _interpT;
             if (_interpT > _diagTMax) _diagTMax = _interpT;
             // A pass draws in a few ms. Stuck for four vblanks = the guest is waiting.
-            LibEtc.HoldCatchUp(4);
+            // The free camera waits longer: backing off after a slow picture would hand its view back.
+            LibEtc.HoldCatchUp(FreeCam.Active ? 30 : 4);
         }
         else
             InterpBeginStep(m);
@@ -631,6 +652,17 @@ public static partial class FramePacing
         return v;
     }
 
+    static void InterpFreeCamera(IMemory m, InterpVec9 v)
+    {
+        FreeCam.Pose(ref v.Tx, ref v.Ty, ref v.Tz, ref v.Rx, ref v.Ry, ref v.Rz);
+        m.WriteU32(CamTransAddr, (uint)v.Tx);
+        m.WriteU32(CamTransAddr + 4, (uint)v.Ty);
+        m.WriteU32(CamTransAddr + 8, (uint)v.Tz);
+        m.WriteU32(CamRotAddr, (uint)v.Rx);
+        m.WriteU32(CamRotAddr + 4, (uint)v.Ry);
+        m.WriteU32(CamRotAddr + 8, (uint)v.Rz);
+    }
+
     static bool InterpCamCut(in InterpVec9 a, in InterpVec9 b)
     {
         if (InterpJumped(a, b)) return true;
@@ -657,12 +689,18 @@ public static partial class FramePacing
                 if (_interpCamStamp != _interpDone)
                 {
                     _diagCamStale++;
+                    if (FreeCam.Active) InterpFreeCamera(m, InterpReadCamera(m));
                     return true;
                 }
                 if (_interpCamHasFrom) _diagCamLerp++;
                 else _diagCamHold++;
                 InterpVec9 a = _interpCamFrom, b = _interpCamTo;
                 double t = _interpCamHasFrom ? _interpT : 1.0;
+                if (FreeCam.Active)
+                {
+                    InterpFreeCamera(m, b);
+                    return true;
+                }
                 m.WriteU32(CamTransAddr, (uint)InterpLerp(a.Tx, b.Tx, t));
                 m.WriteU32(CamTransAddr + 4, (uint)InterpLerp(a.Ty, b.Ty, t));
                 m.WriteU32(CamTransAddr + 8, (uint)InterpLerp(a.Tz, b.Tz, t));

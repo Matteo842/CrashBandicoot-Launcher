@@ -214,6 +214,13 @@ public static partial class FramePacing
     {
         var gpu = Runtime.Gpu;
         var backend = GpuHle.Backend;
+        bool whole = GpuHle.NativeWideRendererActive && FreeCam.Drawing;
+        if (GpuHle.NativeWideWholeFrame != whole)
+        {
+            // Batches still waiting belong to a frame drawn the other way.
+            if (backend is { Ready: true }) backend.Flush();
+            GpuHle.NativeWideWholeFrame = whole;
+        }
         if (!GpuHle.WideFovActive || gpu == null || backend is not { Ready: true }) return;
         backend.SetDrawEnv(gpu.CurrentHleDrawEnv);
         uint? clearColor = GpuHle.DrawEnvClearsBackground ? null : 0u;
@@ -433,7 +440,10 @@ public static partial class FramePacing
         // them is the game's background fill, not scenery (#116). The Tawna
         // rounds' sky strip shows both fills above and below it (#126). The
         // island map's sea is the lower fill (#189).
-        if (m.ReadU32(Catalog.LevelIdAddr) is 8 or 36 or 51 or LidTitleMap)
+        bool whole = FreeCam.Drawing;
+        if (whole)
+            _nativeWideSkyFill = NativeWideSkyFillOf(m, zone, lower: true);
+        else if (m.ReadU32(Catalog.LevelIdAddr) is 8 or 36 or 51 or LidTitleMap)
             _nativeWideSkyFill = NativeWideSkyFillOf(m, zone, lower: m.ReadU32(Catalog.LevelIdAddr) != 8);
         if (_nativeWideShader == NativeWideShader.Ripple)
             for (int i = 0; i < 16; i++) _nativeWideRipple[i] = (int)m.ReadU32(0x1F800048u + (uint)i * 4u);
@@ -501,7 +511,7 @@ public static partial class FramePacing
             slot.CameraVertices = null;
         }
         int drawWorldCount = AddNativeWideNeighborWorlds(m, zone, worldCount, ref totalPolygons);
-        bool gemTempleHidden = NativeWideGemTempleHidden(m, zoneEntry);
+        bool gemTempleHidden = !whole && NativeWideGemTempleHidden(m, zoneEntry);
         if (gemTempleHidden)
             for (int wi = 0; wi < drawWorldCount; wi++)
             {
@@ -536,6 +546,8 @@ public static partial class FramePacing
         if (displayHeight is < 160 or > 512) displayHeight = 216;
         float coreHalf = displayWidth * 0.5f;
         float wideHalf = coreHalf + GpuHle.WideMargin(displayWidth);
+        // Free camera: no 4:3 core, this pass draws the whole frame.
+        if (whole) coreHalf = 0f;
         float halfHeight = displayHeight * 0.5f + 16f;
         float viewCenterX = gpu.DrawOffsetX + screenX;
         float viewCenterY = gpu.DrawOffsetY + screenY;
@@ -598,7 +610,7 @@ public static partial class FramePacing
         // sea through a far island). The zone's own opaque polygons fill the
         // core too, under the game's image, which paints over them wherever it
         // draws. Semi-transparent ones are left out: the game draws them again.
-        bool mapCore = IslandMapShowing(m);
+        bool mapCore = !whole && IslandMapShowing(m);
         _nativeWideCoreDropped.Clear();
         NativeWideUserEditsRefresh(m.ReadU32(Catalog.LevelIdAddr));
         NativeWideEditorCameraSync(m);
@@ -617,12 +629,13 @@ public static partial class FramePacing
                     if (worlds[oi].Only == null && NativeWideMeshOrder(m, worlds[oi]) < NativeWideMeshOrder(m, world)) tie++;
             // Repairs were tuned with each mesh's own zone; neighbours draw only authored polygons,
             // except in levels whose repairs suit every camera drawing the mesh.
-            var repairs = world.Only != null ? Array.Empty<NativeWideRepair>()
+            // They close holes only the game's own camera path can see: none for the free camera.
+            var repairs = world.Only != null || whole ? Array.Empty<NativeWideRepair>()
                 : NativeWideWithUserEdits(m, world, world.Neighbor && !NativeWideNeighborRepairs(m)
                 ? Array.Empty<NativeWideRepair>() : NativeWideSceneRepairs(m, world));
             // After the repairs: they are worked out from the authored polygons.
             NativeWideApplyRemoved(m, world);
-            if (_nativeWideUserAnyCore && world.Only == null)
+            if (_nativeWideUserAnyCore && world.Only == null && !whole)
                 NativeWideAddUserCore(m, world, repairs, tie, matrix, drawCount, projection, screenX, screenY,
                     gpu.DrawOffsetX, gpu.DrawOffsetY, viewCenterX, viewCenterY, coreHalf, wideHalf, halfHeight);
             foreach (var chunk in NativeWideRepairChunksOf(repairs))
@@ -677,14 +690,14 @@ public static partial class FramePacing
             // meshes are drawn there by the game itself, except a few
             // polygons whose depth objects are tested against (#178).
             bool ownMapCore = mapCore && !world.Neighbor;
-            bool fillCore = (world.Neighbor || ownMapCore) && world.Only == null;
-            int[]? coreOccluders = fillCore || world.Only != null ? null : NativeWideCoreOccluders(m, world);
+            bool fillCore = (world.Neighbor || ownMapCore) && world.Only == null && !whole;
+            int[]? coreOccluders = fillCore || world.Only != null || whole ? null : NativeWideCoreOccluders(m, world);
             bool worldSides = NativeWideWorldTouchesSides(world, near, projection, gpu.DrawOffsetX + screenX,
                 viewCenterX, coreHalf);
             if (!worldSides && !fillCore && coreOccluders == null)
                 continue;
             int gemColumn = gemTempleHidden && NativeWideGemColumnMesh(m, world) ? NativeWideGemColumnFirst : -1;
-            int[]? hiddenSides = NativeWideWithUserHidden(m, world, NativeWideHiddenSides(m, world));
+            int[]? hiddenSides = whole ? null : NativeWideWithUserHidden(m, world, NativeWideHiddenSides(m, world));
             var only = world.Only;
             for (int oi = 0, polyCount = only?.Length ?? world.PolyCount; oi < polyCount; oi++)
             {
@@ -733,7 +746,7 @@ public static partial class FramePacing
         _nativeWideUserCore.Sort(static (p, q) => p.Slot != q.Slot ? p.Slot.CompareTo(q.Slot)
             : q.Triangle.Depth.CompareTo(p.Triangle.Depth));
         _nativeWideUserCoreNext = 0;
-        if (NativeWideCanopyOf(m.ReadU32(Catalog.LevelIdAddr)) is { } canopy)
+        if (!whole && NativeWideCanopyOf(m.ReadU32(Catalog.LevelIdAddr)) is { } canopy)
             AddNativeWideCanopy(m, canopy, worldCount, matrix, projection, screenX, screenY,
                 gpu.DrawOffsetX, gpu.DrawOffsetY, viewCenterX, viewCenterY, coreHalf, wideHalf, halfHeight);
         NativeWideSortFarFirst(_nativeWideTransparent);
@@ -830,7 +843,7 @@ public static partial class FramePacing
         {
             var world = worlds[wi];
             if (world.PolyCount == 0) continue;
-            if (NativeWideSunsetTemple(m, world)) sunsetTemple = true;
+            if (!FreeCam.Drawing && NativeWideSunsetTemple(m, world)) sunsetTemple = true;
             if (!fogFound && FastU32(m, world.Header + 0x1Cu) == 0)
             {
                 fogFar = world.FogFar;
@@ -910,7 +923,7 @@ public static partial class FramePacing
                 slot.FogShift = fogShift;
                 slot.CameraVertices = null;
                 slot.Only = null;
-                if (sunsetTemple || NativeWideSunsetTemple(m, slot))
+                if (sunsetTemple || !FreeCam.Drawing && NativeWideSunsetTemple(m, slot))
                 {
                     slot.Only = NativeWideSunsetForestStrip(m, slot);
                     if (slot.Only.Length == 0) continue;
@@ -1134,6 +1147,14 @@ public static partial class FramePacing
                 || maxY < viewCenterY - halfHeight || minY > viewCenterY + halfHeight)
                 continue;
             float y0 = viewCenterY - halfHeight, y1 = viewCenterY + halfHeight;
+            if (coreHalf <= 0f)
+            {
+                float all0 = viewCenterX - wideHalf, all1 = viewCenterX + wideHalf;
+                added += minX >= all0 && maxX <= all1 && minY >= y0 && maxY <= y1
+                    ? EmitNativeWideUnclipped(a, b, c, flags, opaque, transparent)
+                    : EmitNativeWideBand(a, b, c, all0, all1, y0, y1, flags, opaque, transparent);
+                continue;
+            }
             if (flags.WideMode == WidePrimitiveMode.WorldCore)
             {
                 // Core fill: the 4:3 view only, the side bands have their own pass.

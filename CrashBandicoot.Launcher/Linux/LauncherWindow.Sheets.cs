@@ -204,13 +204,13 @@ sealed partial class LauncherWindow
         {
             Children =
             {
-                WithMargin(BodyText("Click a binding, then press a key. Backspace, Shift, and Enter work. Escape cancels.", 16, 210),
+                WithMargin(BodyText("Click a binding, then press a key or a mouse button over it. Backspace, Shift, and Enter work. Escape cancels.", 16, 210),
                     new Thickness(0, 0, 0, 16)),
             },
         };
         foreach (var (label, id) in KeyFields)
         {
-            var box = new KeyCaptureBox { BoundKey = current[id] };
+            var box = new KeyCaptureBox { BoundKey = current[id], AllowMouse = id != "cheatMenu" };
             boxes[id] = box;
             nav.Add(box);
             body.Children.Add(Row(Label(label, 174), box, 8));
@@ -225,6 +225,11 @@ sealed partial class LauncherWindow
         nav.Add(stateKeys);
         body.Children.Add(WithMargin(stateKeys, new Thickness(0, 8, 0, 4)));
         body.Children.Add(Hint("F5 save state, F8 load, F6/F7 slot. Also in the Esc pause menu.", 0));
+
+        var camKey = new ThemeCheck("Free camera F4") { Checked = ConfigManager.View.FreeCamHotkey };
+        nav.Add(camKey);
+        body.Children.Add(WithMargin(camKey, new Thickness(0, 8, 0, 4)));
+        body.Children.Add(Hint("Fly around the level with the game stopped. The controls show on screen.", 0));
 
         var save = new ThemeButton("Save", primary: true);
         save.Click += (_, _) =>
@@ -245,12 +250,26 @@ sealed partial class LauncherWindow
                 ConfigManager.View.CheatMenuKey = cheatKey;
             ConfigManager.View.FrameRateHotkeys = fpsKeys.Checked;
             ConfigManager.View.SaveStates = stateKeys.Checked;
+            ConfigManager.View.FreeCamHotkey = camKey.Checked;
             ConfigManager.SaveGame();
             SaveView();
             CloseSheet();
         };
         var back = new ThemeButton("Back", primary: false);
         back.Click += (_, _) => CloseSheet();
+        // Fills the boxes only: Save keeps it.
+        var wasd = new ThemeButton("WASD + mouse", primary: false);
+        wasd.Click += (_, _) => FillKeys(RecompOne.Runtime.Config.KeyBindings.WasdMouse());
+        var defaults = new ThemeButton("Default keys", primary: false);
+        defaults.Click += (_, _) => FillKeys(new RecompOne.Runtime.Config.KeyBindings());
+        void FillKeys(RecompOne.Runtime.Config.KeyBindings preset)
+        {
+            KeyCaptureBox.CancelActive();
+            foreach (var (id, key) in KeyPresets.Fields(preset)) boxes[id].BoundKey = key;
+        }
+        nav.Insert(0, wasd);
+        nav.Insert(1, defaults);
+        body.Children.Insert(1, WithMargin(ButtonRow(wasd, defaults), new Thickness(0, 0, 0, 12)));
         nav.Add(save);
         nav.Add(back);
 

@@ -103,7 +103,7 @@ public static class LibCd
         {
             Dispatcher.LoadByLba(lba + i);
             byte[] data;
-            lock (DiscLock) data = Runtime.Cd!.ReadSectorData(lba + i, size);
+            data = ReadSector(lba + i, size);
             m.LoadBytes(buf + (uint)(i * size), data);
         }
         _lastIntr = Complete;
@@ -154,10 +154,42 @@ public static class LibCd
         while (_xaRun)
         {
             bool pumped = false;
-            if (_readActive && (_mode & 0x40) != 0 && Runtime.Cd != null)
-                pumped = PumpXa();
+            try
+            {
+                if (_readActive && (_mode & 0x40) != 0 && Runtime.Cd != null)
+                    pumped = PumpXa();
+            }
+            catch (Exception e)
+            {
+                // An exception that leaves this thread ends the whole game.
+                Console.Error.WriteLine($"[CD] XA stream: {e.Message}");
+                Thread.Sleep(500);
+            }
             // Keep the XA ring warm during long menu idle; wake faster when below target.
             Thread.Sleep(pumped ? 1 : 4);
+        }
+    }
+
+    const int ReadAttempts = 6;
+
+    /// <summary>
+    /// One disc sector. A disc image on a USB, network or sleeping drive can fail for a
+    /// moment: try again for about 3 s before giving up.
+    /// </summary>
+    static byte[] ReadSector(int lba, int size)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                lock (DiscLock) return Runtime.Cd!.ReadSectorData(lba, size);
+            }
+            catch (Exception e) when (attempt < ReadAttempts
+                && e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"[CD] sector {lba} failed ({e.Message}), attempt {attempt}");
+                Thread.Sleep(200 * attempt);
+            }
         }
     }
 
@@ -175,7 +207,7 @@ public static class LibCd
             int lba = CurrentLba;
             if (lba < 0) break;
             byte[] sec;
-            lock (DiscLock) sec = Runtime.Cd.ReadSectorData(lba, 2336);
+            sec = ReadSector(lba, 2336);
             AdvancePos(1);
             scanned++;
             if ((sec[2] & 0x04) == 0) continue;

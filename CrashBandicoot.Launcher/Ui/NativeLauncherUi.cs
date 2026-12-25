@@ -147,6 +147,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
     ThemeCheck? _cheatFly;
     ThemeCheck? _frameRateHotkeys;
     ThemeCheck? _saveStates;
+    ThemeCheck? _freeCamHotkey;
     readonly Dictionary<string, ThemeCheck> _modChecks = new(StringComparer.OrdinalIgnoreCase);
     JsonElement _pendingDiscoveredMods;
 
@@ -388,6 +389,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         SetCheck(_cheatFly, state, "fly");
         SetCheck(_frameRateHotkeys, state, "frameRateHotkeys");
         SetCheck(_saveStates, state, "saveStates");
+        SetCheck(_freeCamHotkey, state, "freeCamHotkey");
 
         if (state.TryGetProperty("discoveredMods", out var dm))
             _pendingDiscoveredMods = dm.Clone();
@@ -1660,7 +1662,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         var card = MakeCard(560, 520);
         card.Controls.Add(MakeTitle("Controls", new Point(36, 12)));
         card.Controls.Add(BodyLabel(
-            "Click a binding, then press a key. Backspace, Shift, and Enter work. Escape cancels.",
+            "Click a binding, then press a key or a mouse button over it. Backspace, Shift, and Enter work. Escape cancels.",
             new Point(36, 88), 520, 40));
 
         _keyBoxes.Clear();
@@ -1681,6 +1683,7 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 Location = new Point(210, y),
                 Size = new Size(340, 30),
                 Font = NativeTheme.MakeNunito(16),
+                AllowMouse = id != "cheatMenu",
             };
             _keyBoxes[id] = box;
             card.Controls.Add(box);
@@ -1696,6 +1699,11 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
         _saveStates.Location = new Point(300, y);
         _saveStates.Checked = true;
         card.Controls.Add(_saveStates);
+        y += 32;
+        _freeCamHotkey = MakeCheck("Free camera F4");
+        _freeCamHotkey.Location = new Point(36, y);
+        _freeCamHotkey.Checked = true;
+        card.Controls.Add(_freeCamHotkey);
         y += 32;
         card.Controls.Add(BodyLabel(
             "1 original, 2 60, 3 120, 4 240, 5 uncapped. F5 save state, F8 load, F6/F7 slot. Uncheck to free those keys.",
@@ -1715,17 +1723,31 @@ public sealed partial class NativeLauncherUi : UserControl, ILauncherUi
                 keys,
                 frameRateHotkeys = _frameRateHotkeys?.Checked ?? true,
                 saveStates = _saveStates?.Checked ?? true,
+                freeCamHotkey = _freeCamHotkey?.Checked ?? true,
             });
             CloseSheet();
         };
         var back = MakeGhostBtn("Back");
         back.Location = new Point(210, y + 10);
         back.Click += (_, _) => CloseSheet();
+        // Fills the boxes only: Save keeps it. A second click goes back to the default keys.
+        var preset = MakeGhostBtn("WASD + mouse");
+        preset.Location = new Point(384, y + 10);
+        preset.Click += (_, _) =>
+        {
+            KeyCaptureBox.CancelActive();
+            bool wasd = KeyPresets.Matches(id => _keyBoxes[id].BoundKey);
+            foreach (var (id, key) in KeyPresets.Fields(wasd ? new RecompOne.Runtime.Config.KeyBindings() : RecompOne.Runtime.Config.KeyBindings.WasdMouse()))
+                _keyBoxes[id].BoundKey = key;
+            preset.Text = wasd ? "WASD + mouse" : "Default keys";
+        };
         card.Controls.Add(save);
         card.Controls.Add(back);
+        card.Controls.Add(preset);
         card.Height = y + 70;
         OpenSheet(card);
         Emit(new { type = "getState" });
+        preset.Text = KeyPresets.Matches(id => _keyBoxes[id].BoundKey) ? "Default keys" : "WASD + mouse";
     }
 
     void ShowSettings()
