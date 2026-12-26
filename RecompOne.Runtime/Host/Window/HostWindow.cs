@@ -955,7 +955,7 @@ internal static partial class HostWindow
                 var wf = _window!.FramebufferSize;
                 int displayY = gpu.DisplayY;
                 int displayHeight = gpu.DisplayHeight;
-                CropNtscOverscan(ref displayY, ref displayHeight);
+                Hle.DisplayLayout.CropNtscOverscan(ref displayY, ref displayHeight);
                 var (tex, tw, th, aspect) = _glBackend.PresentDisplay(
                     gpu.DisplayX, displayY,
                     gpu.DisplayWidth, displayHeight,
@@ -1101,7 +1101,7 @@ internal static partial class HostWindow
     static void UploadDisplayTexture(GL gl, Gpu gpu)
     {
         int w = gpu.DisplayWidth, y = gpu.DisplayY, h = gpu.DisplayHeight;
-        CropNtscOverscan(ref y, ref h);
+        Hle.DisplayLayout.CropNtscOverscan(ref y, ref h);
         if (!gpu.DisplayEnabled || w <= 0 || h <= 0) return;
         int needed = w * h * 3;
         if (_rgbDisplay.Length < needed) _rgbDisplay = new byte[needed];
@@ -1110,17 +1110,6 @@ internal static partial class HostWindow
         gl.TexImage2D<byte>(TextureTarget.Texture2D, 0, InternalFormat.Rgb, (uint)w, (uint)h, 0,
             PixelFormat.Rgb, PixelType.UnsignedByte, _rgbDisplay.AsSpan(0, needed));
         OutputPanel.SetTexture(_displayTex, w, h);
-    }
-
-    static void CropNtscOverscan(ref int displayY, ref int displayHeight)
-    {
-        // Crash renders 216 content lines inside its 240-line NTSC display area.
-        // The remaining twelve rows at each edge are blank TV overscan, not part
-        // of the image, so presenting them produces visible horizontal bands.
-        int crop = displayHeight switch { 240 => 12, 480 => 24, _ => 0 };
-        if (crop == 0) return;
-        displayY += crop;
-        displayHeight -= crop * 2;
     }
 
     static ushort[] _vramView = new ushort[Gpu.VramWidth * Gpu.VramHeight];

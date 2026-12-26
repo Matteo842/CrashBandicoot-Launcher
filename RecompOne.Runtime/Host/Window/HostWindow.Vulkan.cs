@@ -171,7 +171,7 @@ internal static partial class HostWindow
                 var wf = _window!.FramebufferSize;
                 int displayY = gpu.DisplayY;
                 int displayHeight = gpu.DisplayHeight;
-                CropNtscOverscan(ref displayY, ref displayHeight);
+                Hle.DisplayLayout.CropNtscOverscan(ref displayY, ref displayHeight);
                 var (tw, th, aspect) = backend.PresentDisplay(
                     gpu.DisplayX, displayY,
                     gpu.DisplayWidth, displayHeight,

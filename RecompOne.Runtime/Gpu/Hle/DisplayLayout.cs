@@ -1,8 +1,19 @@
 namespace RecompOne.Runtime.Hle;
 
 /// <summary>Aspect-correct sizing shared by the desktop and Android presenters.</summary>
-internal static class DisplayLayout
+public static class DisplayLayout
 {
+    public static void CropNtscOverscan(ref int displayY, ref int displayHeight)
+    {
+        // Crash renders 216 content lines inside its 240-line NTSC display area.
+        // The remaining twelve rows at each edge are blank TV overscan, not part
+        // of the image, so presenting them produces visible horizontal bands.
+        int crop = displayHeight switch { 240 => 12, 480 => 24, _ => 0 };
+        if (crop == 0) return;
+        displayY += crop;
+        displayHeight -= crop * 2;
+    }
+
     public static (float Width, float Height) Fit(
         float availableWidth,
         float availableHeight,

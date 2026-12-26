@@ -80,7 +80,9 @@ sealed class AndroidPlatformHost(
             return;
 
         var nativeWidth = gpu.DisplayWidth;
+        var displayY = gpu.DisplayY;
         var nativeHeight = gpu.DisplayHeight;
+        DisplayLayout.CropNtscOverscan(ref displayY, ref nativeHeight);
         if (nativeWidth <= 0 || nativeHeight <= 0)
             return;
 
@@ -97,7 +99,7 @@ sealed class AndroidPlatformHost(
             Android.Util.Log.Warn("CrashGPU",
                 $"frame hitch {frameIntervalMilliseconds:F0} ms, wideCpu {RecompOne.Runtime.Host.FramePacing.LastNativeWideCpuMs:F1} ms");
         var presented = video.Prepare(
-            gpu.DisplayX, gpu.DisplayY, nativeWidth, nativeHeight, gpu.Display24Bit,
+            gpu.DisplayX, displayY, nativeWidth, nativeHeight, gpu.Display24Bit,
             surfaceWidth, surfaceHeight);
         AndroidVramCapture.CaptureFromGlThread(backend);
         var prepared = System.Diagnostics.Stopwatch.GetTimestamp();
