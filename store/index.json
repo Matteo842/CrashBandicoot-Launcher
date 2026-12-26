@@ -27,6 +27,121 @@
           ]
         }
       ]
+    },
+    {
+      "id": "matteo842.chaos-mod",
+      "name": "Chaos Mod",
+      "author": "Matteo842",
+      "description": "In levels, every 20 to 30 seconds a random effect changes the controls for a few seconds.",
+      "details": "# Chaos Mod\n\nIn the levels of Crash Bandicoot: Recompiled, every 20 to 30 seconds something goes wrong\nwith the controls for a few seconds. The name of the next effect shows at the top of the\nscreen 2 seconds before it starts, then with a countdown while it lasts.\n\nNeeds launcher 3.0. Works at every frame rate, on every system.\n\n## Effects\n\n| On screen | What happens |\n| --- | --- |\n| LEFT AND RIGHT SWAPPED | Left is right and right is left (stick too) |\n| UP AND DOWN SWAPPED | Up is down and down is up (stick too) |\n| JUMP AND SPIN SWAPPED | The jump button spins, the spin button jumps |\n| JUMPY CRASH | Crash also jumps by himself now and then |\n| DIZZY CRASH | Crash also spins by himself now and then |\n| NO SPIN | The spin button does nothing |\n| NO JUMP | The jump button does nothing, for 2.5 seconds at most |\n| STICKY BUTTONS | Released buttons stay pressed a moment longer |\n\nAn effect does not come twice in a row, unless it is the only one possible.\n\n## Fair play\n\n- Nothing happens in menus, on the map, in demos, while the game loads, in the first seconds\n  of a level or bonus round, or right after a death. Dying ends the current effect.\n- Pausing stops the clock and gives you the normal buttons. Start and Select are never changed.\n- A jump you have already started is not cut short.\n- NO JUMP never comes in levels where waiting can kill you: Boulders, Boulder Dash, Hog Wild,\n  Whole Hog, Upstream, Up The Creek, Road to Nowhere, The High Road and Slippery Climb.\n- The mod changes only the buttons. It does not touch the game's memory or your saves.\n\n## Settings\n\nThe first start with the mod makes `mods/.data/matteo842.chaos-mod/settings.json` in the\ngame's folder. Change it with a text editor, then restart the game. Updates of the mod keep it.\n\n| Option | Default | Meaning |\n| --- | --- | --- |\n| `everySecondsMin`, `everySecondsMax` | 20, 30 | Seconds from the start of an effect to the next, a random value between the two (5 to 600) |\n| `effectSeconds` | 8 | How long an effect lasts (2 to 120) |\n| `warningSeconds` | 2 | How early the next effect is announced (1 to 5) |\n| `safeSeconds` | 8 | Quiet time at the start of a level and after a death (3 to 60) |\n| `showText` | true | Text on screen |\n| `seed` | null | A whole number gives the same order of effects in every run |\n| `effects` | all true | `false` turns that effect off |\n\nIf the file has a mistake, the mod uses the default settings, leaves your file as it is and\nwrites the reason in the log. Delete the file to get a new one.",
+      "category": "gameplay",
+      "kind": "code",
+      "homepage": "https://github.com/Matteo842/CrashBandicoot-Mods/tree/main/chaos-mod",
+      "screenshots": [],
+      "noGameData": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "minLauncher": "3.0",
+          "dependencies": [],
+          "changelog": "",
+          "downloads": [
+            {
+              "platforms": [],
+              "url": "https://github.com/Matteo842/CrashBandicoot-Mods/releases/download/matteo842.chaos-mod-1.0.0/matteo842.chaos-mod-1.0.0.zip",
+              "sha256": "ce113cd97697213b7290aa0f11c205786a8b170a39dd309ef8372d82aa7941f4",
+              "size": 10002
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "matteo842.hardcore",
+      "name": "Hardcore",
+      "author": "Matteo842",
+      "description": "One life and no Aku Aku: one death is game over. Counts the levels you finish and keeps the best run. Your saves keep their real lives. American disc only.",
+      "details": "# Hardcore\n\nOne life, no Aku Aku. Die once and it is game over: how many levels can you finish?\n\nNeeds launcher 3.0 and the American disc (SCUS-94900). With the European disc the mod turns itself off.\n\n## The rules\n\n- You always have a single life. Extra lives do not help the run.\n- Masks give no protection. A mask crate breaks and nothing happens; bosses do not hand you masks either.\n  In Lights Out and Fumbling in the Dark the mask still gives light, because the level is black without it, but it does not protect you.\n- One death and the game's own Game Over follows. Checkpoints do not help.\n- Bonus rounds are as always: dying there costs nothing.\n\n## The run\n\nA run starts in the first level you enter and ends at the game over, or when you go back to the title screen.\nThe text on the right shows how many **different** levels you finished; the best run is kept.\nIf you close the game in the middle of a run, the levels finished so far count.\n\nLoading a save state, using a cheat or the level warp makes the run **not valid**: you can go on playing, but it sets no record.\nGo back to the title screen to start a new one.\n\n## Your saves\n\nYour saves are safe. The mod never writes to the memory card, and your real number of lives is kept while you play:\nif you save during a run, the save has the lives you really have, plus the extra lives you picked up.\nAfter a game over, choose *Continue* and you get them back.\n\nTwo things work as in the normal game:\n\n- *Continue* takes you back to the progress of your last save. Levels and gems you never saved are lost, so save when the game offers it.\n- A save state made on the Game Over screen itself does not know about your lives: loading it gives the 4 lives of any Continue.\n\nTurn the mod off in the launcher and restart: everything is back to normal.\n\n## Settings\n\n`mods/.data/matteo842.hardcore/settings.json`, read when the game starts:\n\n```json\n{\n  \"oneLife\": true,\n  \"noMask\": true,\n  \"showText\": true\n}\n```\n\nOnly runs with both `oneLife` and `noMask` on can set a record. The best run is in `records.json`, in the same folder.\nA file with a mistake in it is not deleted: it is renamed (`settings.json.broken-1`) and a new one is made.",
+      "category": "gameplay",
+      "kind": "code",
+      "homepage": "https://github.com/Matteo842/CrashBandicoot-Mods/tree/main/hardcore",
+      "screenshots": [],
+      "noGameData": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "minLauncher": "3.0",
+          "dependencies": [],
+          "changelog": "",
+          "downloads": [
+            {
+              "platforms": [],
+              "url": "https://github.com/Matteo842/CrashBandicoot-Mods/releases/download/matteo842.hardcore-1.0.0/matteo842.hardcore-1.0.0.zip",
+              "sha256": "97ab37e20ac5e3348031c8b8b7696d3b9f13bdc533d97d130c9c60b95a9349b5",
+              "size": 10364
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "matteo842.speedrun-timer",
+      "name": "Speedrun Timer",
+      "author": "Matteo842",
+      "description": "Level timer with your best time for each level. The time is the same at every frame rate.",
+      "details": "# Speedrun Timer\n\nA clock for every level, with your best time. Needs launcher 3.0 or newer. Windows, Linux, macOS and Android.\n\n- **Top right:** the time of this run, and your best for the level under it.\n- **At the end of the level:** the final time, and **NEW RECORD** with the difference when you beat your best.\n- **Grey time:** this run cannot become a record (see below).\n\nThe mod only reads the game. It does not change it, and it never uses the network.\n\n## What is timed\n\n| | |\n| --- | --- |\n| **Start** | The first moment you can move Crash after the level has loaded: his warp in, his first fall or the opening scene of N. Sanity Beach is over. On the hog: when the ride starts. |\n| **Stop** | The moment the exit platform takes Crash. Against a boss: the moment the game sends the winning Crash off. |\n| **Deaths** | The clock runs on, also while Crash comes back. |\n| **Pause** | Does not count. |\n| **Loading** | Does not count. |\n| **Bonus rounds** | Count, as a part of the level you chose to play. Loading them and the save screen after them do not count. |\n\nThe start and the stop are the ones fans use for\n[Crash 1 time trials](https://spyrospeedruns.proboards.com/thread/5/crash-bandicoot-1-time-trials): from the floor to\nthe platform. Those rules say nothing about bonus rounds. A full-game run does not stop its clock for them, so this one\ndoes not either.\n\n### Game time, not a stopwatch\n\nThe clock is the game's own: the one that moves Crash. It gives the same time at 30 FPS, 60 FPS and any higher rate, it\nstands still in the pause, and a slow disc or a slow PC does not cost you time. When the game itself runs slower than\nreal time (\"25 FPS (PAL speed)\"), the clock runs slower with it, so nobody wins or loses by it.\n\nThe real time from start to stop, with pauses and loading, is kept too: `realMs` in `records.json`.\n\n### No time at all\n\nThese end the run: leaving to the map, game over, loading a save state, a Dev Menu warp. The title screen's demo is not\ntimed. After loading a save state the clock comes back with the next level you enter from the map.\n\n### No record (grey time)\n\n- a cheat was on, even for a moment;\n- the level was entered with a Dev Menu warp;\n- another mod that changes the game is on: every mod whose category is not quality of life, textures, audio or tools.\n  The message at the end names it.\n\nThe launcher's own options (frame rate, widescreen, analog movement, help mask after deaths and so on) are allowed.\n\n## Files\n\nThey are in `mods/.data/matteo842.speedrun-timer/` and survive updates of the mod.\n\n**`records.json`** holds one best time per level, with its date. US and European discs have their own records.\n\n- *Reset everything:* close the game and delete the file.\n- *Reset one level:* close the game and remove that level's `{ ... }` block (and the comma before or after it).\n\n**`settings.json`** is read again every time a level starts:\n\n| Setting | Default | |\n| --- | --- | --- |\n| `showTime` | `true` | The running time, top right. |\n| `showBest` | `true` | Your best, under it. |\n| `showResult` | `true` | The large message at the end of the level. |\n| `decimals` | `2` | `2` = hundredths, `1` = tenths. |\n\nRecords are kept also when everything is hidden.\n\nIf one of the files is broken, the mod keeps it as `records.broken-<date>.json` (or `settings.broken-...`), says so in\nthe log, and starts a new one.\n\n## Discs\n\nUS (SCUS-94900) and European (SCES-00344).\n\nCode license: [MIT](../LICENSE).",
+      "category": "qol",
+      "kind": "code",
+      "homepage": "https://github.com/Matteo842/CrashBandicoot-Mods/tree/main/speedrun-timer",
+      "screenshots": [],
+      "noGameData": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "minLauncher": "3.0",
+          "dependencies": [],
+          "changelog": "",
+          "downloads": [
+            {
+              "platforms": [],
+              "url": "https://github.com/Matteo842/CrashBandicoot-Mods/releases/download/matteo842.speedrun-timer-1.0.0/matteo842.speedrun-timer-1.0.0.zip",
+              "sha256": "85605b5778cd276b45be1c0205f1dd881727d31efc359cad984fb33743dcb4a9",
+              "size": 11530
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "matteo842.wide-editor",
+      "name": "16:9 Editor",
+      "author": "Matteo842",
+      "description": "An editor to fix the holes at the left and right sides of the picture in 16:9. The running game shows the result as soon as you save. American disc only.",
+      "details": "# What it does\n\nAn editor to fix the holes at the left and right sides of the picture in 16:9. You add, move, hide and recolor scenery there, and a running game shows the result as soon as you save.\n\nIt works with the American disc only. Levels are read from your own disc.\n\n# How to use\n\n1. Turn the mod on in **Mods > Installed**, save and restart the launcher or the game.\n2. Press **Open** next to the mod. Or, while playing a level in 16:9, hold **F12** for about two seconds: the editor opens at the same camera.\n3. Choose a level, fix what you see and press **Ctrl+S**.\n\nThe first start takes some seconds, because the launcher builds the editor.\n\n## Basic controls\n\n- **Right-drag**: look around. **W A S D Q E** while you hold it: fly. **Wheel**: forward and back.\n- **Left click**: select. **Drag**: select with a box. **L**: select everything attached.\n- **Right-click**: menu with duplicate, delete, rotate, mirror, texture and more.\n- **W**, **E**, **R**: move, rotate, scale the selection.\n- **Ctrl+Z**, **Ctrl+Y**: undo, redo. **F**: center the view on the selection.\n\nHold the mouse over an icon to read what it does. The Language menu has English and Italian.\n\n# Your changes\n\nThe editor saves one file for each level, `WideEdits/level_NN.json`, next to the game. Your file replaces the fixes built into the game for that whole level, also the ones that later versions bring.\n\nTo go back, choose **File > Back to the changes built into the game** and save.\n\nKeep these files for yourself: they can hold shapes copied from the game, so they must not be published.",
+      "category": "tools",
+      "kind": "code",
+      "homepage": "https://github.com/Matteo842/CrashBandicoot-Launcher/tree/main/tools/WideEditor",
+      "screenshots": [],
+      "noGameData": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "minLauncher": "3.0",
+          "dependencies": [],
+          "changelog": "",
+          "downloads": [
+            {
+              "platforms": [
+                "windows",
+                "linux"
+              ],
+              "url": "https://github.com/Matteo842/CrashBandicoot-Mods/releases/download/matteo842.wide-editor-1.0.0/matteo842.wide-editor-1.0.0.zip",
+              "sha256": "316317d0299e33ffba5b967f13ee7c979914c27437c3e247d913ac1c58587b04",
+              "size": 147570
+            }
+          ]
+        }
+      ]
     }
   ],
   "blocked": []
