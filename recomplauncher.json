@@ -22,7 +22,8 @@
   },
   "start": {
     "program": ["CrashBandicoot.exe", "CrashBandicoot-arm64.exe", "CrashBandicoot-Linux", "CrashBandicoot-Linux-arm64"],
-    "args": ["--run", "{input:game}"]
+    "args": ["--run", "{input:game}"],
+    "opens": "game"
   },
   "config": [
     {
@@ -349,6 +350,13 @@
   "looks": { "graphics": "opengl" },
   "system": {
     "windows": { "version": "10" },
-    "linux": { "glibc": "2.34" }
+    "linux": { "glibc": "2.34" },
+    "macos": { "version": "14" },
+    "minimum": {
+      "os": "Windows 10 or 11; glibc 2.34 or later (Ubuntu 22.04+, Debian 12+, Fedora 35+, RHEL / AlmaLinux / Rocky Linux 9+); macOS 14 Sonoma or newer (experimental)",
+      "cpu": "64-bit x86 or 64-bit ARM. No 32-bit builds",
+      "gpu": "Windows: Vulkan 1.0, or OpenGL 4.3 (or 3.3). Linux: OpenGL 4.3 (or 3.3, or OpenGL ES 3.0), or Vulkan 1.0"
+    },
+    "notes": "Also needed: on Windows the Visual C++ Redistributable 2015–2022; on Linux X11 or XWayland, fontconfig and ICU (libicu)."
   }
 }
